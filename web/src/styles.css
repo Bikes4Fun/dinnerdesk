@@ -2294,7 +2294,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* Phones: the first-open screen fits one browser screen (measured at 360-414px wide). */
 @media (max-width: 879px) {
-  .auth-pad.privacy-agreement { padding-top: 1rem; padding-bottom: 1rem; }
+  .auth-pad.privacy-agreement { padding-top: 1rem; padding-bottom: calc(1rem + var(--safe-bottom)); }
   .privacy-agreement .auth-brand { padding: 0; }
   .privacy-agreement .auth-title { margin: 0.25rem 0 0.5rem; }
   .privacy-agreement-intro { margin: 0 0 0.75rem; }
