@@ -292,6 +292,10 @@ a recipe by cancelling its deletion request. Hidden catalog recipes leave browsi
 suggestions but remain openable from existing plans. Workflow flags are admin-only,
 persist through catalog sync/import, and do not transfer to recipe copies. Private
 recipes in other households never appear in these queues.
+The web-only Draft recipes tab lists hidden catalog entries, unfinished recipes in the
+configured private catalog, and drafts started in the admin panel. Hidden catalog entries
+open the existing recipe editor. The draft editor stores changes and uploads privately in
+PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
 Admins also edit tags, name, servings, time, ingredients and steps directly in Overview,
 with inline Save changes, Discard changes and Save as copy controls. There is no separate
 admin Edit mode. The gallery and management controls remain available; failed saves keep

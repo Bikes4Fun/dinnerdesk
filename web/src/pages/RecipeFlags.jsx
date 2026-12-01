@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Copy } from "../Copy.js";
+import { RecipeDrafts } from "./RecipeDrafts.jsx";
 
 const QUEUES = [
   ["to_edit", "To edit", "Remove To edit tag"],
@@ -46,12 +47,16 @@ export function RecipeFlags() {
                 {title} ({data.queues?.[id]?.length || 0})
               </button>
             ))}
+            <button type="button" className={`tab-btn${queue === "drafts" ? " is-on" : ""}`}
+              aria-pressed={queue === "drafts"} disabled={busy} onClick={() => setQueue("drafts")}>
+              Draft recipes
+            </button>
             <button type="button" className={`tab-btn${queue === "ingredients" ? " is-on" : ""}`}
               aria-pressed={queue === "ingredients"} disabled={busy} onClick={() => setQueue("ingredients")}>
               Ingredient fixes ({data.count})
             </button>
           </div>
-          {queue === "ingredients" ? <>
+          {queue === "drafts" ? <RecipeDrafts /> : queue === "ingredients" ? <>
             <p className="banner review-only">Ingredient text flagged for a hand edit. Open the recipe to fix it.</p>
             {data.reasons.map((bucket) => (
               <article className="review-card" key={bucket.reason}>

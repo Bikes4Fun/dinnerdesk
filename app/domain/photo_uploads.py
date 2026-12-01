@@ -46,6 +46,11 @@ def save_photo(data: str) -> str:
     return save_photo_bytes(raw)
 
 
+def draft_photo_bytes(data: str) -> bytes:
+    message = "Choose a JPEG, PNG, or WebP photo under 5 MB and 25 megapixels."
+    return _jpeg_bytes(_data_url_bytes(data, message), message)
+
+
 def save_photo_bytes(raw: bytes) -> str:
     """Store JPEG, PNG or WebP bytes as a normalized JPEG on the food volume."""
     jpeg = _jpeg_bytes(raw, "Choose a JPEG, PNG, or WebP photo under 5 MB and 25 megapixels.")

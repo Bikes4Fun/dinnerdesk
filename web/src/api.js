@@ -210,6 +210,10 @@ export const api = {
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
   flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  recipeDrafts: () => request("/api/admin/recipe-drafts"),
+  recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
+  saveRecipeDraft: (key, body) =>
+    request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),
   recipeWorkflow: (id, body) =>
     req(`/api/recipes/${id}/workflow`, { method: "PUT", body: JSON.stringify(body) }),
   putIngredientReviewNotes: (groupId, notes) =>

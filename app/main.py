@@ -20,6 +20,7 @@ from app.catalog_sync_routes import router as catalog_sync_router
 from app.assets import food_dir
 from app.db.database import connect, init_db
 from app.perf import server_timing, start_request
+from app.recipe_draft_routes import router as recipe_draft_router
 from app.routes import router, schedule_suggestion_refresh, start_suggestion_refresher
 from app.taste_lab import router as taste_router
 
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(taste_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(catalog_sync_router, prefix="/api")
+    app.include_router(recipe_draft_router, prefix="/api")
     app.include_router(admin_router)
 
     perf_log = logging.getLogger("dinnerdesk.perf")

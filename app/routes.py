@@ -470,7 +470,7 @@ def _remember_recipe_photo(db: PgConnection, recipe_id: int, path: str) -> None:
 
 def _editable_photo_recipe(db: PgConnection, recipe_id: int, household_id: int, admin):
     row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     if admin is None and row["household_id"] != household_id:
         raise HTTPException(403, {"error": "forbidden", "detail": "admin"})
@@ -1306,7 +1306,7 @@ def patch_recipe(
     admin=OptionalAdminDep,
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     # A kitchen edits its own recipes; everything else is for the Dinnerdesk admins only.
     if admin is None and (row["household_id"] != household_id or body.as_copy):

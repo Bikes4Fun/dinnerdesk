@@ -2836,6 +2836,60 @@ def test_admin_removes_a_recipe_from_the_app_and_brings_it_back(tmp_path):
         assert any(r["id"] == 1 for r in client.get("/api/recipes").json()["recipes"])
 
 
+def test_admin_can_edit_private_recipe_drafts_from_files_or_scratch(tmp_path, monkeypatch):
+    from shutil import copytree
+    from app.assets import catalog_dir
+    from app.deps import optional_admin, require_admin
+
+    catalog = tmp_path / "catalog"
+    copytree(catalog_dir(), catalog)
+    originals = catalog / "recipes" / "originals"
+    originals.mkdir(parents=True)
+    file = originals / "saved-soup.json"
+    source = {"name": "Saved soup", "instructions": ["Original wording."], "ingredients": ["1 onion"],
+              "instructions_copied_from_third_party": True}
+    file.write_text(json.dumps(source), encoding="utf-8")
+    monkeypatch.setenv("DINNERDESK_CATALOG_DIR", str(catalog))
+    url = "/api/admin/recipe-drafts"
+    with _client(tmp_path) as client:
+        assert client.put("/api/recipes/1/retired", json={"on": True}).status_code == 200
+        listing = client.get(url)
+        assert listing.headers["cache-control"] == "no-store"
+        rows = {r["name"]: r for r in listing.json()["drafts"]}
+        assert rows["Soup"]["recipe_id"] == 1
+        assert "Hidden from everyone" in rows["Soup"]["reasons"]
+        saved_file = f"{url}/{rows['Saved soup']['key']}"
+        assert rows["Saved soup"]["reasons"] == ["Needs rewrite", "Needs photo"]
+        draft = client.get(saved_file).json()
+        assert draft["instructions"][0]["text"] == "Original wording."
+        edited = {"revision": 0, "name": "My revised soup", "servings": 4, "ingredients": draft["ingredients"],
+                  "instructions": [{"text": "Cook the onion."}], "tags": [],
+                  "instructions_copied_from_third_party": False, "photo_data": _upload_photo_data()}
+        saved = client.put(saved_file, json=edited)
+        assert saved.status_code == 200
+        assert client.put(saved_file, json=edited).status_code == 409
+        updated = client.get(saved_file).json()
+        assert updated["name"] == "My revised soup" and updated["revision"] == 1
+        assert updated["photo_data"].startswith("data:image/jpeg;base64,")
+        updated_again = client.put(saved_file, json={**edited, "revision": 1, "tags": ["soup"], "photo_data": None})
+        assert updated_again.json()["revision"] == 2
+        assert client.get(saved_file).json()["photo_data"] == updated["photo_data"]
+        assert json.loads(file.read_text(encoding="utf-8")) == source
+
+        new = client.put(f"{url}/new", json={**edited, "name": "New dish", "photo_data": None})
+        assert new.status_code == 200
+        new_url = f"{url}/{new.json()['key']}"
+        assert client.get(new_url).json()["name"] == "New dish"
+        assert client.get("/api/recipes?q=My+revised+soup").json()["recipes"] == []
+        assert client.get("/api/recipes?q=New+dish").json()["recipes"] == []
+
+        client.app.dependency_overrides.pop(require_admin)
+        client.app.dependency_overrides.pop(optional_admin)
+        assert client.get(url).status_code == 403
+        assert client.get(saved_file).status_code == 403
+        assert client.put(new_url, json=edited).status_code == 403
+
+
 def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):
     from app.deps import optional_admin
 
