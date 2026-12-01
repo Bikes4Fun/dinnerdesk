@@ -550,18 +550,18 @@ fun AccountView() {
                 ActionRow("Save household name", enabled = !busy && householdName.isNotBlank()) { saveHouseholdName() }
                 val invite = inviteUrl
                 if (invite != null) {
-                    ListRow({ shareText(context, invite) }, chevron = false) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.IosShare, null, tint = Theme.accent)
-                            Text(Copy.text("ui.share.invite.link"), style = Theme.body, color = Theme.accent)
-                        }
-                    }
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { StarTip("settings.invite-link") }
                     Text(
                         Copy.text("privacy.invite.note"), style = Theme.subtitle, color = Theme.ink,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
                             .background(Theme.aubergineTint, RoundedCornerShape(12.dp)).padding(12.dp),
                     )
+                    ListRow({ shareText(context, invite) }, chevron = false) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.IosShare, null, tint = Theme.accent)
+                            Text(Copy.text("ui.share.invite.link"), style = Theme.body, color = Theme.accent)
+                        }
+                    }
                 } else {
                     ActionRow("Invite someone to this household", enabled = !busy) { action { inviteUrl = KitchenApi.createInvite(); error = null } }
                 }
