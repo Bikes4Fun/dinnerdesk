@@ -26,6 +26,7 @@
   Open both, then save a new draft with a photo. Reload as an admin and verify the draft
   persists. As a regular user, verify it stays out of search.
 - [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
+- [ ] Tag a recipe's photos as good, find the recipe in Photos good, and remove the tag.
 - [ ] In Ingredient catalog, add and rename a test item, combine it into an existing item,
   and search for the old name from Grocery. Remove a test catalog item and check that it
   leaves the shared pantry choices while personal pantry entries remain available.

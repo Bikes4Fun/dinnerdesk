@@ -51,6 +51,7 @@ class RecipeWorkflowPut(BaseModel):
     model_config = {"extra": "forbid"}
     to_edit: bool | None = None
     cook_priority: bool | None = None
+    photos_good: bool | None = None
     delete_requested: bool | None = None
 
 

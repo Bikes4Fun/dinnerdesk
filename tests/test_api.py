@@ -2717,7 +2717,7 @@ def test_catalog_sync_state_files_and_import(tmp_path, monkeypatch):
             soup = next(r for r in state['recipes'] if r['slug'] == 'soup')
             assert soup['admin_edited'] == {'content': True, 'tags': True, 'photo': False, 'retired': False,
                                             'reviewed': False, 'to_edit': False, 'delete_requested': False,
-                                            'manual_coming_soon': False, 'cook_priority': False}
+                                            'manual_coming_soon': False, 'cook_priority': False, 'photos_good': False}
             assert soup['content']['name'] == 'Better soup' and soup['tags'] == ['tested']
             assert state['files']['data/recipe_photos.json'] == hashlib.sha256(
                 (data / 'recipe_photos.json').read_bytes()).hexdigest()
@@ -3026,12 +3026,14 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
     with _client(tmp_path) as client:
         endpoint = '/api/dev/ingredient-review/flagged'
         initial = client.get(endpoint).json()
-        assert initial['queues'] == {'to_edit': [], 'cook_priority': [], 'hidden': [], 'coming_soon': [], 'delete_requested': []}
+        assert initial['queues'] == {'to_edit': [], 'cook_priority': [], 'photos_good': [],
+                                     'hidden': [], 'coming_soon': [], 'delete_requested': []}
         assert initial['reasons'][0]['recipes'][0]['recipe_id'] == 1
         plan = client.get('/api/plans/current').json()
         assert client.put(f"/api/plans/{plan['id']}/slots", json={'slots': [{'recipe_id': 1, 'servings': 4}]}).status_code == 200
         assert client.put('/api/recipes/1/workflow', json={'to_edit': True}).json()['to_edit'] is True
         assert client.put('/api/recipes/1/workflow', json={'cook_priority': True}).json()['cook_priority'] is True
+        assert client.put('/api/recipes/1/workflow', json={'photos_good': True}).json()['photos_good'] is True
         cards = client.get('/api/recipes').json()['recipes']
         assert next(r for r in cards if r['id'] == 1)['to_edit'] is True
         pending = client.put('/api/recipes/1/workflow', json={'delete_requested': True}).json()
@@ -3040,13 +3042,16 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
         assert any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.put('/api/recipes/1/retired', json={'on': True}).status_code == 200
         queues = client.get(endpoint).json()['queues']
-        assert all([r['id'] for r in queues[key]] == [1] for key in ('to_edit', 'cook_priority', 'hidden', 'delete_requested'))
+        assert all([r['id'] for r in queues[key]] == [1]
+                   for key in ('to_edit', 'cook_priority', 'photos_good', 'hidden', 'delete_requested'))
         assert queues['coming_soon'] == []
         assert not any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.get('/api/recipes/1').status_code == 200
         assert client.get('/api/plans/current').json()['slots'][0]['recipe_id'] == 1
         copied = client.patch('/api/recipes/1', json={'as_copy': True, 'name': 'Independent copy'}).json()
         assert not copied['to_edit'] and not copied['delete_requested'] and not copied['cook_priority']
+        assert not copied['photos_good']
+        assert client.put('/api/recipes/1/workflow', json={'photos_good': False}).status_code == 200
         assert client.put('/api/recipes/1/workflow', json={'to_edit': False, 'cook_priority': False, 'delete_requested': False}).status_code == 200
         assert client.put('/api/recipes/1/retired', json={'on': False}).status_code == 200
         assert all(not rows for rows in client.get(endpoint).json()['queues'].values())
@@ -3067,6 +3072,7 @@ def test_admin_recipe_workflow_enforces_permissions_and_household_privacy(tmp_pa
             db.commit()
         assert all(not rows for rows in client.get('/api/dev/ingredient-review/flagged').json()['queues'].values())
         assert client.put('/api/recipes/1/workflow', json={'to_edit': True}).status_code == 200
+        assert client.put('/api/recipes/1/workflow', json={'photos_good': True}).status_code == 200
         overrides = client.app.dependency_overrides.copy()
         client.app.dependency_overrides.clear()
         try:
@@ -3074,12 +3080,13 @@ def test_admin_recipe_workflow_enforces_permissions_and_household_privacy(tmp_pa
             assert client.get('/api/dev/ingredient-review/flagged').status_code == 403
             ordinary = client.get('/api/recipes/1').json()
             assert 'to_edit' not in ordinary and 'delete_requested' not in ordinary
+            assert 'photos_good' not in ordinary
             assert all('to_edit' not in row for row in client.get('/api/recipes').json()['recipes'])
         finally:
             client.app.dependency_overrides.update(overrides)
 
 
-@pytest.mark.parametrize('field', ['to_edit', 'delete_requested', 'cook_priority'])
+@pytest.mark.parametrize('field', ['to_edit', 'delete_requested', 'cook_priority', 'photos_good'])
 def test_admin_workflow_survives_catalog_import_and_clears_synced_flags(tmp_path, field):
     from app.db.catalog import upsert_catalog_recipe
     from app.catalog_sync_routes import _recipe_state
