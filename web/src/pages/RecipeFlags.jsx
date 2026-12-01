@@ -81,6 +81,7 @@ export function RecipeFlags() {
             {rows.map((recipe) => (
               <article className="review-card" key={recipe.id}>
                 <h2><a href={`/recipes/${recipe.id}`} onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>{recipe.name}</a></h2>
+                {recipe.dev_notes && <p className="recipe-queue-note">{recipe.dev_notes}</p>}
                 <button type="button" className="btn-secondary" disabled={busy} onClick={() => resolve(recipe)}>
                   {QUEUES.find(([id]) => id === queue)?.[2]}
                 </button>
