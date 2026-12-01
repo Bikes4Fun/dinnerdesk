@@ -296,6 +296,7 @@ The web-only Draft recipes tab lists hidden catalog entries, unfinished recipes 
 configured private catalog, and drafts started in the admin panel. Hidden catalog entries
 open the existing recipe editor. The draft editor stores changes and uploads privately in
 PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
+Prioritize cooking adds a recipe to the Cook priority queue for cooking, review, and photos.
 Admins also edit tags, name, servings, time, ingredients and steps directly in Overview,
 with inline Save changes, Discard changes and Save as copy controls. There is no separate
 admin Edit mode. The gallery and management controls remain available; failed saves keep

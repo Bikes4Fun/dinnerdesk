@@ -25,6 +25,7 @@
 - [ ] In Draft recipes, find a hidden recipe and an unfinished private catalog recipe.
   Open both, then save a new draft with a photo. Reload as an admin and verify the draft
   persists. As a regular user, verify it stays out of search.
+- [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
 - [ ] Ingredient fixes still appear and link to the in-app recipe when matched. Regular
   users cannot access these controls/lists; another household's private recipes stay private.
 - [ ] Web admin: in Overview, edit recipe fields directly and Save changes. Refresh and
