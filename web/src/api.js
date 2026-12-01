@@ -211,6 +211,12 @@ export const api = {
   ingredientReview: () => req("/api/dev/ingredient-review"),
   flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
   recipeDrafts: () => request("/api/admin/recipe-drafts"),
+  adminIngredients: () => request("/api/admin/ingredients"),
+  saveAdminIngredient: (item, key) => request(key ? `/api/admin/ingredients?key=${encodeURIComponent(key)}` : "/api/admin/ingredients",
+    { method: key ? "PUT" : "POST", body: JSON.stringify(item) }),
+  removeAdminIngredient: (key) => request(`/api/admin/ingredients?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+  combineAdminIngredients: (key, target_key) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
+    { method: "POST", body: JSON.stringify({ target_key }) }),
   recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
   saveRecipeDraft: (key, body) =>
     request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),
