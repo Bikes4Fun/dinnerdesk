@@ -293,7 +293,7 @@ export function Recipe({ id }) {
   // already use it still open it.
   async function setVisibility(on, comingSoon = false) {
     setShowMore(false);
-    if (on && !window.confirm(`Hide “${recipe.name}” from everyone’s recipe lists and suggestions? Existing plans keep it. You can show it again from Recipes to edit.`)) return;
+    if (on && !window.confirm(`Hide “${recipe.name}” from everyone’s recipe lists and suggestions? Existing plans keep it. You can show it again from Admin Recipes.`)) return;
     await saveAdminAction(() => api.retireRecipe(recipe.id, on, comingSoon, adminNoteDraft ?? undefined));
   }
 
@@ -616,8 +616,10 @@ export function Recipe({ id }) {
                       Save notes
                     </button>
                   </div>
-                  <button type="button" onClick={() => updateWorkflow({ to_edit: !recipe.to_edit })}>
-                    {recipe.to_edit ? "Remove To edit tag" : "Tag as To edit"}
+                  <button type="button" onClick={() => updateWorkflow({
+                    to_edit: !(recipe.to_edit || recipe.delete_requested), delete_requested: false,
+                  })}>
+                    {recipe.to_edit || recipe.delete_requested ? "Clear follow-up" : "Flag for follow-up"}
                   </button>
                   <button type="button" onClick={() => updateWorkflow({ cook_priority: !recipe.cook_priority })}
                     title="Prioritize cooking, reviewing, and photographing this recipe">
@@ -627,11 +629,7 @@ export function Recipe({ id }) {
                     {recipe.photos_good ? "Remove Photos good tag" : "Tag photos as good"}
                   </button>
                   {recipe.catalog && visibilityActions()}
-                  <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>
-                    {recipe.delete_requested ? "Cancel deletion request" : "Delete — send for review"}
-                  </button>
-                  <p className="help">Deletion requests go to review; nothing is deleted. Hidden recipes stay in existing plans.</p>
-                  <button type="button" onClick={() => go("/settings/recipe-flags")}>Open Recipes to edit</button>
+                  <button type="button" onClick={() => go("/settings/recipe-flags")}>Open admin Recipes</button>
                 </fieldset>
               )}
           {admin && !editing && tab === "overview" && (
