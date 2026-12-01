@@ -24,7 +24,7 @@ from app.domain.coming_soon import ComingSoon
 from app.domain.catalog_sync import RECIPE_WORKFLOW_FIELDS
 from app.domain.offering import Offering
 from app.perf import Laps
-from app.db.seed import pantry_catalog
+from app.db.ingredient_catalog import PublicIngredients, catalog_key, public_ingredient_aliases
 from app.db.database import ROOT, connect, now, transaction
 from app.assets import catalog_dir, feedback_dir, food_dir
 from app.auth import SESSION_COOKIE, describe_device, session_info
@@ -50,7 +50,7 @@ from app.domain.ingredient_review import (
     save_group_notes,
 )
 from app.domain.ingredients import NEW_AISLES, aisle_for, pantry_key
-from app.domain.pantry_catalog import collapse_catalog_names, ingredient_name, in_grocery_catalog, item_key, preferred_grocery_name
+from app.domain.pantry_catalog import collapse_catalog_names, ingredient_name
 from app.domain.prep import SemanticPrepEngine, step_key, step_sentences
 from app.domain.prep_presentation import PrepMealPresentation, PrepTaskPresentation
 from app.domain.diet_filter import allowed as diet_allowed, blocks_for, matched_words, merge_filters
@@ -121,6 +121,7 @@ def _aliases(db: PgConnection) -> dict[str, str]:
                 out[ingredient_name(a)] = ingredient_name(row["canonical_name"])
         except json.JSONDecodeError:
             raise
+    out.update(public_ingredient_aliases(db))
     return out
 
 
@@ -133,21 +134,6 @@ def _overrides(db: PgConnection, household_id: int) -> dict[str, str]:
         )
         if r["from_name"] and r["to_name"]
     }
-
-
-def _grocery_name_pool(db: PgConnection, household_id: int) -> list[str]:
-    seen: set[str] = set()
-    names: list[str] = []
-    for raw, _zone in pantry_catalog():
-        name = ingredient_name(raw)
-        if not name:
-            continue
-        key = item_key(name)
-        if key in seen:
-            continue
-        seen.add(key)
-        names.append(name)
-    return names
 
 
 def _placement(db: PgConnection, household_id: int, name: str):
@@ -1715,7 +1701,8 @@ def _rebuild_grocery(db: PgConnection, plan_id: int, household_id: int) -> None:
     )
     prev = {r["ingredient_id"]: r for r in prev_rows if r["ingredient_id"] is not None}
     prev.update({r["custom_text"]: r for r in prev_rows})
-    lines = merge_grocery(slot_ings, pantry_have, never, aliases, _overrides(db, household_id))
+    lines = merge_grocery(slot_ings, pantry_have, never, aliases, _overrides(db, household_id),
+                          edited_name=PublicIngredients(db).edited_name)
     hh = db.execute("SELECT prefs_json FROM households WHERE id = ?", (household_id,)).fetchone()
     try:
         hh_prefs = json.loads((hh["prefs_json"] if hh else None) or "{}")
@@ -1924,8 +1911,8 @@ def add_grocery_line(
     name = ingredient_name(body.name)
     if not name:
         raise HTTPException(400, {"error": "bad_request", "detail": "name"})
-    if in_grocery_catalog(name):
-        name = preferred_grocery_name(name)
+    if item := PublicIngredients(db).match(name):
+        name = item["name"]
         iid = _get_or_create_ingredient(db, name)
     else:
         iid = None
@@ -2048,7 +2035,7 @@ def get_pantry(db: PgConnection = DbDep, household_id: int = HhDep):
 @router.get("/pantry/catalog")
 def get_pantry_catalog(db: PgConnection = DbDep, household_id: int = HhDep):
     owned = {
-        item["name"]: item
+        catalog_key(item["name"]): item
         for item in _merge_pantry_rows(
             db.execute(
                 "SELECT * FROM pantry_items WHERE household_id = ?",
@@ -2058,17 +2045,17 @@ def get_pantry_catalog(db: PgConnection = DbDep, household_id: int = HhDep):
     }
     items = []
     seen = set()
-    for name, zone in pantry_catalog():
-        seen.add(name)
-        row = owned.get(name)
+    for entry in PublicIngredients(db).items.values():
+        seen.add(entry["key"])
+        row = owned.get(entry["key"])
         items.append(
             {
                 "id": row["id"] if row else None,
-                "name": name,
+                "name": entry["name"],
                 "have": row["have"] if row else False,
                 "never_shop": row["never_shop"] if row else False,
                 "quantity": row["quantity"] if row else "",
-                "zone": row["zone"] if row else zone,
+                "zone": row["zone"] if row else entry["zone"],
                 "catalog": True,
             }
         )
@@ -2090,7 +2077,7 @@ def list_filter_items(
     words = search_tokens(q)
     if not words:
         return {"items": []}
-    names = set(_grocery_name_pool(db, household_id))
+    names = {entry["name"] for entry in PublicIngredients(db).items.values()}
     names.update(row["canonical_name"] for row in db.execute(
         """SELECT DISTINCT i.canonical_name FROM ingredients i
            JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
@@ -2106,11 +2093,13 @@ def list_grocery_items(
     db: PgConnection = DbDep,
     household_id: int = HhDep,
 ):
-    pool = _grocery_name_pool(db, household_id)
-    hits, note = search_grocery_names(pool, q, limit=limit)
+    catalog = PublicIngredients(db)
+    pool = [entry["name"] for entry in catalog.items.values()]
+    alias = catalog.target(q)
+    hits, note = search_grocery_names(pool, alias or q, limit=limit)
     typed = q.strip()
     lower_hits = {n.lower() for n in hits}
-    custom = typed if typed and typed.lower() not in lower_hits else ""
+    custom = typed if typed and typed.lower() not in lower_hits and (not alias or alias.lower() not in lower_hits) else ""
     return {"items": [{"name": n} for n in hits], "note": note, "custom": custom}
 
 

@@ -290,6 +290,9 @@ export function IngredientReview() {
         <p className="banner review-only">
           Answers only — this page never changes recipes or the live ingredient database.
         </p>
+        <button type="button" className="btn-secondary" onClick={() => go("/settings/ingredient-catalog")}>
+          Open ingredient catalog
+        </button>
         {err ? <p className="banner err">{err}</p> : null}
         {message ? <p className="banner ok">{message}</p> : null}
 

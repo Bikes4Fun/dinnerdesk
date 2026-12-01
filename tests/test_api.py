@@ -2890,6 +2890,56 @@ def test_admin_can_edit_private_recipe_drafts_from_files_or_scratch(tmp_path, mo
         assert client.put(new_url, json=edited).status_code == 403
 
 
+def test_admin_can_manage_public_ingredient_choices(tmp_path):
+    from app.deps import require_admin
+
+    url = "/api/admin/ingredients"
+    with _client(tmp_path) as client:
+        assert client.post("/api/pantry/items", json={"name": "family spice mix", "have": True}).status_code == 200
+        assert client.patch("/api/recipes/1", json={"ingredients": [
+            {"name": "garden herb blend", "quantity": "1 tsp"},
+        ]}).status_code == 200
+        inventory = {item["name"]: item for item in client.get(url).json()["items"]}
+        assert "yellow onion" in inventory
+        assert "garden herb blend" in inventory
+        assert "family spice mix" not in inventory
+
+        item = {"name": "fresh herb blend", "zone": "produce"}
+        response = client.post(url, json=item)
+        assert response.status_code == 200
+        original = response.json()
+        assert client.post(url, json=item).status_code == 409
+        update = client.put(url, params={"key": original["key"]}, json={"name": "fridge herb blend", "zone": "fridge"})
+        assert update.status_code == 200
+        target = update.json()
+        source = inventory["garden herb blend"]
+        assert client.post(f"{url}/combine", params={"key": source["key"]},
+                           json={"target_key": target["key"]}).status_code == 200
+        for old in ("garden herb blend", "fresh herb blend"):
+            search = client.get("/api/grocery-items", params={"q": old}).json()
+            assert search["items"][0]["name"] == target["name"]
+        pantry = client.get("/api/pantry/catalog").json()["items"]
+        choice = next(item for item in pantry if item["name"] == target["name"])
+        assert choice["zone"] == "fridge" and choice["catalog"]
+
+        plan = client.get("/api/plans/current").json()
+        assert client.put(f"/api/plans/{plan['id']}/slots",
+                          json={"slots": [{"recipe_id": 1, "servings": 4}]}).status_code == 200
+        lines = client.get(f"/api/plans/{plan['id']}/grocery").json()["lines"]
+        assert any(line["name"] == target["name"] and line["quantity"] == "1 tsp" for line in lines)
+        assert client.get("/api/recipes/1").json()["ingredients"][0]["name"] == "garden herb blend"
+
+        assert client.delete(url, params={"key": inventory["yellow onion"]["key"]}).status_code == 200
+        assert client.delete(url, params={"key": target["key"]}).status_code == 200
+        pantry = client.get("/api/pantry/catalog").json()["items"]
+        assert all(item["name"] not in ("yellow onion", target["name"]) for item in pantry if item["catalog"])
+        assert any(item["name"] == "family spice mix" and not item["catalog"] for item in pantry)
+        assert "garden herb blend" not in {item["name"] for item in client.get(url).json()["items"]}
+        client.app.dependency_overrides.pop(require_admin)
+        assert client.get(url).status_code == 403
+        assert client.post(url, json=item).status_code == 403
+
+
 def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):
     from app.deps import optional_admin
 
