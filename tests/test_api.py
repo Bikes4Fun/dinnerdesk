@@ -2952,6 +2952,21 @@ def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_pat
         queue = client.get("/api/dev/ingredient-review/flagged").json()["queues"]["coming_soon"]
         assert [item["id"] for item in queue] == [1]
 
+        reviewed = client.put("/api/recipes/1/reviewed", json={"on": True})
+        assert reviewed.status_code == 200 and reviewed.json()["reviewed"]
+        notes = client.put("/api/recipes/1/dev-notes", json={"text": "Recheck cooking time"})
+        assert notes.status_code == 200 and notes.json()["dev_notes"] == "Recheck cooking time"
+        with connect() as db:
+            db.execute(
+                """INSERT INTO household_recipe_edits
+                   (household_id, recipe_id, name, ingredients_json, instructions_json, cookware_json, updated_at)
+                   VALUES (1, 1, 'Private soup', '[]', '[]', '[]', 'now')"""
+            )
+            db.commit()
+        restored = client.delete("/api/recipes/1/edit")
+        assert restored.status_code == 200 and restored.json()["name"] == original["name"]
+        assert restored.json()["manual_coming_soon"]
+
         admin = client.app.dependency_overrides.pop(optional_admin)
         try:
             for query in ("", "?q=Soup"):
