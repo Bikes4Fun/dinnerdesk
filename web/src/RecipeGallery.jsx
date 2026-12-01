@@ -16,6 +16,7 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const track = useRef(null);
+  const creditEditor = useRef(null);
   const photo = photos[active];
 
   useEffect(() => {
@@ -27,6 +28,15 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
     setActive(index);
     const el = track.current;
     if (el) el.scrollTo({ left: el.clientWidth * index, behavior: "smooth" });
+  }
+
+  function editCredit(index) {
+    show(index);
+    requestAnimationFrame(() => {
+      if (!creditEditor.current) return;
+      creditEditor.current.open = true;
+      creditEditor.current.querySelector("select")?.focus();
+    });
   }
 
   async function addPhotos(event) {
@@ -108,7 +118,7 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
         }}>
           {photos.map((item, index) => <div className="recipe-gallery-slide" key={item.path} role="group" aria-label={`Photo ${index + 1} of ${photos.length}`}>
             <FoodPhoto className="hero" path={item.path} alt={`${recipe.name}, photo ${index + 1}`} />
-            <PhotoCredit photo={item} />
+            <PhotoCredit photo={item} onEdit={canEditCredit && item.uploaded ? () => editCredit(index) : undefined} />
           </div>)}
         </div>
         <div className="recipe-gallery-controls">
@@ -118,9 +128,12 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
           {canEdit && photo && !photo.primary && <button type="button" className="text-link" disabled={busy} onClick={primary}>{Copy.text("ui.make.primary")}</button>}
           {canEdit && photo && <button type="button" className="text-link" disabled={busy} onClick={remove}>{Copy.text("ui.delete.photo")}</button>}
         </div>
-        {canEditCredit && photo?.uploaded && (
-          <PhotoCreditEditor key={photo.path} photo={photo} busy={busy} onSave={saveCredit} />
-        )}
+        {canEditCredit && (photo?.uploaded ? (
+          <details key={photo.path} ref={creditEditor}>
+            <summary>Edit photo credit</summary>
+            <PhotoCreditEditor photo={photo} busy={busy} onSave={saveCredit} />
+          </details>
+        ) : <p className="help">Select a photo uploaded to Dinnerdesk to edit its credit.</p>)}
         {photo?.ai && <Tip id="recipes.ai-photo" className="ai-photo-tip">This photo was made with AI. It shows the kind of dish, not this exact recipe.</Tip>}
         {!photo?.ai && photo?.shared && <Tip id="recipes.shared-photo" className="ai-photo-tip">This photo is from a similar recipe, so it may not match this one exactly.</Tip>}
       </>}
@@ -165,17 +178,19 @@ function PhotoCreditEditor({ photo, busy, onSave }) {
   );
 }
 
-function PhotoCredit({ photo }) {
+function PhotoCredit({ photo, onEdit }) {
   const [open, setOpen] = useState(false);
   const id = `photo-credit-${photo.path.replace(/[^a-z0-9]/gi, "-")}`;
   const label = photo.credit || Copy.text("ui.photo.source.not.recorded");
   return <span className="photo-credit" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
     onFocus={() => setOpen(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}>
-    <button type="button" className="photo-credit-icon" aria-label="Photo source" aria-expanded={open} aria-controls={id} aria-describedby={open ? id : undefined}>i</button>
+    <button type="button" className="photo-credit-icon" aria-label="Photo source" aria-expanded={open}
+      aria-controls={id} aria-describedby={open ? id : undefined} onClick={() => setOpen(true)}>i</button>
     {open && <span id={id} className="photo-credit-tooltip" role="note">
       {label}
       {photo.source_url && <a href={photo.source_url} target="_blank" rel="noopener noreferrer">View source ↗</a>}
+      {onEdit && <button type="button" className="text-link" onClick={onEdit}>Edit photo credit</button>}
     </span>}
   </span>;
 }
