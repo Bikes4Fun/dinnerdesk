@@ -297,6 +297,7 @@ configured private catalog, and drafts started in the admin panel. Hidden catalo
 open the existing recipe editor. The draft editor stores changes and uploads privately in
 PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
 Prioritize cooking adds a recipe to the Cook priority queue for cooking, review, and photos.
+Tag photos as good adds a recipe to the admin-only Photos good queue.
 Recipe management shows an optional, private Admin notes field. Tags, visibility changes
 and Kitchen-tested save the typed note together with the action. The same note appears in
 the matching recipe queues and can be saved on its own.

@@ -7,6 +7,7 @@ import { RecipeDrafts } from "./RecipeDrafts.jsx";
 const QUEUES = [
   ["to_edit", "To edit", "Remove To edit tag"],
   ["cook_priority", "Cook priority", "Remove cook priority"],
+  ["photos_good", "Photos good", "Remove Photos good tag"],
   ["hidden", "Hidden from everyone", "Show to everyone"],
   ["coming_soon", "Coming soon", "Show to everyone"],
   ["delete_requested", "Deletion review", "Keep recipe"],
