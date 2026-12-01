@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Copy } from "./Copy.js";
 
 /** Password input with a control to show or hide what was typed. */
 export function PasswordField({ id, className = "field", ...props }) {
@@ -9,7 +10,7 @@ export function PasswordField({ id, className = "field", ...props }) {
       <button
         type="button"
         className="password-toggle"
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={Copy.text(show ? "ui.hide.password" : "ui.show.password")}
         aria-pressed={show}
         onClick={() => setShow((value) => !value)}
       >

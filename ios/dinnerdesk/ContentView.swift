@@ -335,7 +335,7 @@ struct PasswordField: View {
           .foregroundStyle(Theme.muted)
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(revealed ? "Hide password" : "Show password")
+      .accessibilityLabel(Copy.text(revealed ? "ui.hide.password" : "ui.show.password"))
     }
   }
 }

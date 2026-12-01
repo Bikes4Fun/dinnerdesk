@@ -615,7 +615,7 @@ fun FormField(
 private fun PasswordEye(revealed: Boolean, onToggle: () -> Unit) {
     Icon(
         if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-        contentDescription = if (revealed) "Hide password" else "Show password",
+        contentDescription = Copy.text(if (revealed) "ui.hide.password" else "ui.show.password"),
         tint = Theme.muted,
         modifier = Modifier.size(44.dp).clickable(onClick = onToggle).padding(11.dp),
     )
