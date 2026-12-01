@@ -17,17 +17,17 @@
 
 ### Admin recipe management (#167)
 
-- [ ] Web admin: open a catalog recipe. Without selecting Edit, tag as To edit; hide it from everyone;
-  request deletion. Admin → Recipes to edit shows it in each matching list after refresh.
+- [ ] Web admin: flag a catalog recipe for follow-up and hide it from everyone. Verify it
+  appears in both queues under Admin → Recipes. Previously flagged deletion requests
+  also appear in Follow-up. Clear follow-up and verify it disappears from that queue.
 - [ ] Hidden recipes leave normal browsing/search, but existing plans still open them.
-  Show to everyone restores them. Deletion review keeps the recipe intact; Keep recipe
-  cancels the request. Remove To edit tag clears only that tag.
+  Show to everyone restores them.
 - [ ] In Draft recipes, find a hidden recipe and an unfinished private catalog recipe.
   Open both, then save a new draft with a photo. Reload as an admin and verify the draft
   persists. As a regular user, verify it stays out of search.
 - [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
 - [ ] Tag a recipe's photos as good, find the recipe in Photos good, and remove the tag.
-- [ ] Type an Admin note and tag the recipe To edit without clicking Save notes. Verify
+- [ ] Type an Admin note and flag the recipe for follow-up without clicking Save notes. Verify
   the note after reload and in the queue. Select an uploaded photo and open its credit
   editor from both the gallery controls and the photo info popup.
 - [ ] In Ingredient catalog, add and rename a test item, combine it into an existing item,
@@ -47,7 +47,7 @@
 - [ ] Web admin: toggle Review on the main recipe thumbnail without opening it. The badge,
   Reviewed filter and detail checkbox update together; heart/plan controls still work.
   Regular users see only the badge, never the Review button.
-- [ ] Toggle To edit beside Review, refresh, and check Admin → Recipes to edit. Toggle it
+- [ ] Toggle Follow-up beside Review, refresh, and check Admin → Recipes. Toggle it
   off to remove it from the queue. Regular users see neither admin button.
 - [ ] Create from a template is faded, labelled Coming soon, and cannot open a creation
   flow from its cards, add menu, template list or an old family link.

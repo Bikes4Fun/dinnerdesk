@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Tip } from "../Tip.jsx";
 import { Copy } from "../Copy.js";
+import { IngredientAdminTabs } from "../IngredientAdminTabs.jsx";
 
 const TABS = [
   ["easy", "Easy matches"],
@@ -13,7 +14,7 @@ const TABS = [
 
 function Back() {
   return (
-    <button type="button" className="icon-btn mob-back" onClick={() => go("/settings")} aria-label="Back">
+    <button type="button" className="icon-btn mob-back" onClick={() => go("/settings/admin")} aria-label="Back">
       ←
     </button>
   );
@@ -260,9 +261,10 @@ export function IngredientReview() {
     <section className="screen">
       <header className="top sub">
         <Back />
-        <h1>Ingredient review</h1>
+        <h1>Ingredients</h1>
         <span />
       </header>
+      <IngredientAdminTabs current="review" />
 
       <div className="chip-row">
         {TABS.map(([id, label]) => (
@@ -290,9 +292,6 @@ export function IngredientReview() {
         <p className="banner review-only">
           Answers only — this page never changes recipes or the live ingredient database.
         </p>
-        <button type="button" className="btn-secondary" onClick={() => go("/settings/ingredient-catalog")}>
-          Open ingredient catalog
-        </button>
         {err ? <p className="banner err">{err}</p> : null}
         {message ? <p className="banner ok">{message}</p> : null}
 
