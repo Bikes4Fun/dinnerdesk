@@ -26,6 +26,7 @@
   Open both, then save a new draft with a photo. Reload as an admin and verify the draft
   persists. As a regular user, verify it stays out of search.
 - [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
+- [ ] Tag a recipe's photos as good, find the recipe in Photos good, and remove the tag.
 - [ ] Type an Admin note and tag the recipe To edit without clicking Save notes. Verify
   the note after reload and in the queue. Select an uploaded photo and open its credit
   editor from both the gallery controls and the photo info popup.

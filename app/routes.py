@@ -3235,15 +3235,16 @@ def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _ad
     rows = collect_flagged_recipes(ROOT)
     save_flagged_recipes(ROOT, rows)
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
-    queues = {"to_edit": [], "cook_priority": [], "hidden": [], "coming_soon": [], "delete_requested": []}
+    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "hidden": [],
+              "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
         "SELECT id, name, household_id, provenance_json, dev_notes FROM recipes "
         "WHERE household_id IS NULL OR household_id = ? ORDER BY name, id", (household_id,)
     ):
         provenance = json.loads(recipe["provenance_json"] or "{}")
-        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None,
-                "dev_notes": recipe["dev_notes"]}
-        for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"), ("hidden", "retired"),
+        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None}
+        for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"),
+                             ("photos_good", "photos_good"), ("hidden", "retired"),
                              ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
             if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)

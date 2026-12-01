@@ -623,6 +623,9 @@ export function Recipe({ id }) {
                     title="Prioritize cooking, reviewing, and photographing this recipe">
                     {recipe.cook_priority ? "Remove cook priority" : "Prioritize cooking"}
                   </button>
+                  <button type="button" onClick={() => updateWorkflow({ photos_good: !recipe.photos_good })}>
+                    {recipe.photos_good ? "Remove Photos good tag" : "Tag photos as good"}
+                  </button>
                   {recipe.catalog && visibilityActions()}
                   <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>
                     {recipe.delete_requested ? "Cancel deletion request" : "Delete — send for review"}
