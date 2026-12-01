@@ -73,6 +73,7 @@ export function Recipe({ id }) {
   const [draftServings, setDraftServings] = useState(null);
   const [familyPortions, setFamilyPortions] = useState(null);
   const [showMore, setShowMore] = useState(false);
+  const [adminNoteDraft, setAdminNoteDraft] = useState(null);
   // "Report a problem": null closed, { reason, note } while writing; reportedId once sent.
   const [report, setReport] = useState(null);
   const [reportedId, setReportedId] = useState(null);
@@ -146,6 +147,7 @@ export function Recipe({ id }) {
 
   useEffect(() => {
     setEditing(false);
+    setAdminNoteDraft(null);
     setDraftServings(null);
     setFamilyPortions(null);
     let active = true;
@@ -292,14 +294,7 @@ export function Recipe({ id }) {
   async function setVisibility(on, comingSoon = false) {
     setShowMore(false);
     if (on && !window.confirm(`Hide “${recipe.name}” from everyone’s recipe lists and suggestions? Existing plans keep it. You can show it again from Recipes to edit.`)) return;
-    setBusy(true);
-    try {
-      setRecipe(await api.retireRecipe(recipe.id, on, comingSoon));
-    } catch (e) {
-      setErr(e.message);
-    } finally {
-      setBusy(false);
-    }
+    await saveAdminAction(() => api.retireRecipe(recipe.id, on, comingSoon, adminNoteDraft ?? undefined));
   }
 
   function visibilityActions(menu = false) {
@@ -314,12 +309,21 @@ export function Recipe({ id }) {
     </>;
   }
 
-  async function updateWorkflow(changes) {
+  async function saveAdminAction(action, notice = "") {
     setBusy(true);
     setErr("");
-    try { setRecipe(await api.recipeWorkflow(recipe.id, changes)); }
+    setSaveNotice("");
+    try {
+      setRecipe(await action());
+      setAdminNoteDraft(null);
+      setSaveNotice(notice);
+    }
     catch (e) { setErr(e.message); }
     finally { setBusy(false); }
+  }
+
+  function updateWorkflow(changes) {
+    return saveAdminAction(() => api.recipeWorkflow(recipe.id, { ...changes, dev_notes: adminNoteDraft ?? undefined }));
   }
 
   async function toggleCookPrep(i) {
@@ -530,12 +534,9 @@ export function Recipe({ id }) {
       {!editing && admin && (
         <label className="recipe-review-control">
           <input type="checkbox" checked={Boolean(recipe.reviewed)} disabled={busy}
-            onChange={async (e) => {
+            onChange={(e) => {
               const on = e.target.checked;
-              setBusy(true);
-              try { setRecipe(await api.reviewRecipe(recipe.id, on)); }
-              catch (e) { setErr(e.message); }
-              finally { setBusy(false); }
+              saveAdminAction(() => api.reviewRecipe(recipe.id, on, adminNoteDraft ?? undefined));
             }} /> Kitchen-tested
         </label>
       )}
@@ -604,6 +605,17 @@ export function Recipe({ id }) {
               {admin && (
                 <fieldset className="recipe-admin-actions" disabled={busy || photoLoading}>
                   <legend>Recipe management</legend>
+                  <div className="recipe-management-note">
+                    <label className="block-label" htmlFor="dev-notes">Admin notes (optional)</label>
+                    <textarea id="dev-notes" className="field" rows={3} maxLength={8000}
+                      placeholder="Why are you marking this recipe?"
+                      value={adminNoteDraft ?? recipe.dev_notes ?? ""}
+                      onChange={e => setAdminNoteDraft(e.target.value)} />
+                    <button type="button" disabled={adminNoteDraft === null || adminNoteDraft === (recipe.dev_notes ?? "")}
+                      onClick={() => saveAdminAction(() => api.putDevNotes(recipe.id, adminNoteDraft), "Admin notes saved.")}>
+                      Save notes
+                    </button>
+                  </div>
                   <button type="button" onClick={() => updateWorkflow({ to_edit: !recipe.to_edit })}>
                     {recipe.to_edit ? "Remove To edit tag" : "Tag as To edit"}
                   </button>
@@ -689,24 +701,6 @@ export function Recipe({ id }) {
               {tab === "cook" && !both && <CookBlock />}
             </>
           )}
-{admin && !editing && tab === "overview" && (<>
-                  <label className="block-label" htmlFor="dev-notes">
-                    Dev notes
-                  </label>
-                  <textarea
-                    id="dev-notes"
-                    className="field dev-notes"
-                    rows={4}
-                    placeholder="Temporary scratch — sides to normalize, merge notes, etc."
-                    defaultValue={recipe.dev_notes || ""}
-                    key={recipe.id}
-                    onBlur={(e) => {
-                      const text = e.target.value;
-                      if (text === (recipe.dev_notes || "")) return;
-                      api.putDevNotes(recipe.id, text).then(setRecipe).catch((err) => setErr(err.message));
-                    }}
-                  />
-                  </>)}
           {recipe.catalog && !editing && (reportedId === recipe.id
             ? <p className="muted recipe-report-done" role="status">Thanks. We'll take a look at this recipe.</p>
             : report === null

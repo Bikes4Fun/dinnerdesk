@@ -53,6 +53,7 @@ class RecipeWorkflowPut(BaseModel):
     cook_priority: bool | None = None
     photos_good: bool | None = None
     delete_requested: bool | None = None
+    dev_notes: str | None = Field(default=None, max_length=8000)
 
 
 class RecipePhotoPrimary(BaseModel):
@@ -67,7 +68,11 @@ class FavoritePut(BaseModel):
     on: bool
 
 
-class RecipeVisibilityPut(FavoritePut):
+class RecipeAdminTogglePut(FavoritePut):
+    dev_notes: str | None = Field(default=None, max_length=8000)
+
+
+class RecipeVisibilityPut(RecipeAdminTogglePut):
     coming_soon: bool = False
 
 

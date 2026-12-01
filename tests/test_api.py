@@ -2415,6 +2415,7 @@ def test_catalog_keeps_only_ready_recipes(tmp_path):
 def test_dev_notes_are_admin_only(tmp_path):
     with _client(tmp_path, admin=False) as client:
         assert "dev_notes" not in client.get("/api/recipes/1").json()
+        assert client.put("/api/recipes/1/workflow", json={"to_edit": True, "dev_notes": "Private"}).status_code == 403
 
 
 def test_catalog_import_removes_recipe_marked_unready(tmp_path, monkeypatch):
@@ -2441,6 +2442,29 @@ def test_admin_keeps_dev_notes_after_toggles(tmp_path):
         client.put("/api/recipes/1/dev-notes", json={"text": "note"})
         for toggle in ("favorite", "hidden", "try"):
             assert client.put(f"/api/recipes/1/{toggle}", json={"on": True}).json()["dev_notes"] == "note"
+
+
+def test_admin_recipe_actions_save_optional_notes_and_show_them_in_queues(tmp_path, monkeypatch):
+    import app.routes as routes
+
+    monkeypatch.setattr(routes, "collect_flagged_recipes", lambda root: [])
+    monkeypatch.setattr(routes, "save_flagged_recipes", lambda *args: None)
+    with _client(tmp_path) as client:
+        workflow = "/api/recipes/1/workflow"
+        updated = client.put(workflow, json={"to_edit": True, "dev_notes": "Rewrite the final step"})
+        assert updated.status_code == 200 and updated.json()["to_edit"]
+        assert updated.json()["dev_notes"] == "Rewrite the final step"
+        assert client.put(workflow, json={"delete_requested": True}).json()["dev_notes"] == "Rewrite the final step"
+        visibility = "/api/recipes/1/retired"
+        soon = client.put(visibility, json={"on": False, "coming_soon": True, "dev_notes": "Needs a photo"})
+        assert soon.json()["manual_coming_soon"] and soon.json()["dev_notes"] == "Needs a photo"
+        checked = client.put("/api/recipes/1/reviewed", json={"on": True, "dev_notes": "Cooked, photo pending"})
+        assert checked.json()["reviewed"] and checked.json()["dev_notes"] == "Cooked, photo pending"
+        queues = client.get("/api/dev/ingredient-review/flagged").json()["queues"]
+        for key in ("to_edit", "coming_soon", "delete_requested"):
+            assert queues[key][0]["dev_notes"] == "Cooked, photo pending"
+        hidden = client.put(visibility, json={"on": True, "dev_notes": ""})
+        assert hidden.json()["retired"] and hidden.json()["dev_notes"] == ""
 
 
 
