@@ -14,25 +14,38 @@ const PLACEHOLDER = {
 };
 
 const MAX_SHOTS = 3;
+const UNREADABLE_SHOT = "Couldn’t read the screenshot. Save it as a file, then choose it with Add a screenshot.";
 
 // A screenshot as a JPEG data URL, at most 2000px on its long side, so phone screenshots stay
 // well under the server's 5 MB limit.
 function shrink(file) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    const reader = new FileReader();
+    const fail = () => reject(new Error(UNREADABLE_SHOT));
+    reader.onerror = reader.onabort = fail;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = fail;
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        } catch {
+          fail();
+        }
+      };
+      img.src = reader.result;
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file isn't an image we can read.")); };
-    img.src = url;
+    reader.readAsDataURL(file);
   });
+}
+
+function isScreenshotDrag(transfer) {
+  return Array.from(transfer.types).some(type => type === "Files" || type === "text/uri-list");
 }
 
 function Header({ title, back }) {
@@ -52,21 +65,43 @@ export function Feedback() {
   const [kind, setKind] = useState("bug");
   const [note, setNote] = useState("");
   const [shots, setShots] = useState([]);
+  const [readingShots, setReadingShots] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState("");
   const [err, setErr] = useState("");
 
-  function addShots(e) {
-    const files = [...e.target.files].slice(0, MAX_SHOTS - shots.length);
-    e.target.value = "";
-    Promise.all(files.map(shrink))
-      .then((added) => setShots((cur) => [...cur, ...added].slice(0, MAX_SHOTS)))
-      .catch((error) => setErr(error.message));
+  async function addShots(files) {
+    if (busy || readingShots) return;
+    if (!files.length) {
+      setErr(UNREADABLE_SHOT);
+      return;
+    }
+    const toRead = files.slice(0, MAX_SHOTS - shots.length);
+    if (!toRead.length) {
+      setErr("You can attach up to three screenshots.");
+      return;
+    }
+    setErr("");
+    setReadingShots(true);
+    const results = await Promise.allSettled(toRead.map(shrink));
+    const added = results.filter(result => result.status === "fulfilled").map(result => result.value);
+    setShots(cur => [...cur, ...added].slice(0, MAX_SHOTS));
+    if (added.length < toRead.length) setErr(UNREADABLE_SHOT);
+    setReadingShots(false);
+  }
+
+  function dropShots(e) {
+    const transfer = e.dataTransfer;
+    if (!transfer.files.length && !isScreenshotDrag(transfer)) return;
+    e.preventDefault();
+    const files = Array.from(transfer.files);
+    addShots(files.length ? files : Array.from(transfer.items || [])
+      .filter(item => item.kind === "file").map(item => item.getAsFile()).filter(Boolean));
   }
 
   function send(e) {
     e.preventDefault();
-    if (!note.trim()) return;
+    if (!note.trim() || busy || readingShots) return;
     setBusy(true);
     setErr("");
     api
@@ -95,7 +130,8 @@ export function Feedback() {
             </button>
           </>
         ) : (
-          <form className="feedback-form" onSubmit={send}>
+          <form className="feedback-form" onSubmit={send} onDrop={dropShots}
+            onDragOver={e => { if (isScreenshotDrag(e.dataTransfer)) e.preventDefault(); }}>
             <fieldset>
               <legend className="block-label">{Copy.text("ui.whats.this.about")}</legend>
               {KINDS.map(([key, label, help]) => (
@@ -124,11 +160,19 @@ export function Feedback() {
               {shots.length < MAX_SHOTS && (
                 <label className="btn-secondary feedback-add-shot">
                   {shots.length ? Copy.text("ui.add.another.screenshot") : Copy.text("ui.add.a.screenshot.optional")}
-                  <input type="file" accept="image/*" multiple className="accessible-file" onChange={addShots} />
+                  <input type="file" accept="image/*" multiple className="accessible-file" disabled={busy || readingShots}
+                    onChange={e => {
+                      const input = e.currentTarget;
+                      const files = Array.from(input.files);
+                      if (files.length) addShots(files);
+                      input.value = "";
+                    }} />
                 </label>
               )}
             </div>
-            <button type="submit" className="btn-primary block" disabled={busy || !note.trim()}>
+            {readingShots ? <p className="help" role="status">Preparing screenshots…</p>
+              : shots.length < MAX_SHOTS && <p className="help">You can also drop screenshots onto this form.</p>}
+            <button type="submit" className="btn-primary block" disabled={busy || readingShots || !note.trim()}>
               {busy ? "Sending…" : "Send"}
             </button>
           </form>

@@ -210,6 +210,8 @@ iOS and native Android. All checks below remain manual acceptance work.
 - [ ] Web keyboard: Tab through sign-in/reset, recipe creation/editing, Pantry item details,
   Stores & aisles, substitutions, household invites and feedback. Every focused control has
   a visible outline; screenshot upload opens with the keyboard and returns focus on cancel.
+- [ ] In Safari on Mac, drag a screenshot onto Report a bug. Check that the preview appears,
+  the text stays in place, and the screenshot arrives with the report in the admin Inbox.
 - [ ] Web screen reader: fields announce their purpose after typing. Recipe instructions,
   prep toggles, amounts and move actions identify the step. Clicking a visible field label
   focuses its field. Failed sign-in/reset/save errors and successful reset messages announce.

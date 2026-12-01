@@ -716,7 +716,8 @@ recipe action errors remain visible beside the loaded recipe.
 Web recipe editor fields have connected labels and unique IDs per editor. Step instructions,
 prep toggles, amounts and move buttons identify their step. Kitchen amount/store/aisle controls,
 store creation, grocery substitutions and invite links have accessible names. Keyboard focus
-uses an explicit outline; feedback screenshot selection remains keyboard reachable. Sign-in,
+uses an explicit outline. The web feedback form accepts dropped screenshots and keeps
+the file picker keyboard reachable. Sign-in,
 password reset and recipe creation errors are alerts; successful account actions are status messages.
 
 Android shared text fields retain their accessible name after entry, including passwords.
