@@ -112,6 +112,22 @@ img { display: block; max-width: 100%; }
   background: var(--soft);
   margin-bottom: 0.5rem;
 }
+.password-field { position: relative; }
+.password-field .field { padding-right: 3rem; }
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0.15rem;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
 .btn-primary {
   background: var(--brand);
   color: var(--bg);

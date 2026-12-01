@@ -6,6 +6,8 @@ struct dinnerdeskApp: App {
     Theme.registerFonts()
     Theme.configureAppearance()
     Copy.validate()
+    // Dragging a list closes the keyboard. A tap outside a field does the same.
+    UIScrollView.appearance().keyboardDismissMode = .interactive
     
     // Initialize the connectivity bridge on app boot-up
     _ = WatchConnectivityManager.shared
