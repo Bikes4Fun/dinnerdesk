@@ -61,6 +61,10 @@ class FavoritePut(BaseModel):
     on: bool
 
 
+class RecipeVisibilityPut(FavoritePut):
+    coming_soon: bool = False
+
+
 class DevNotesPut(BaseModel):
     text: str = Field(default="", max_length=8000)
 

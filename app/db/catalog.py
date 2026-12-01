@@ -51,11 +51,12 @@ def public_recipe_sql(alias: str = "r") -> tuple[str, list]:
         f"({alias}.household_id IS NOT NULL OR ("
         f"{alias}.provenance_json LIKE ?"
         f" AND {alias}.provenance_json NOT LIKE ?"
+        f" AND {alias}.provenance_json NOT LIKE ?"
         f" AND COALESCE({alias}.photo_path, '') <> ''"
         f" AND {withheld_name}"
         f" AND LOWER(BTRIM({alias}.name)) NOT IN ({exact})))"
     )
-    return sql, [REWRITTEN_MARK, RETIRED_MARK, *Offering.LIKE, *Offering.EXACT]
+    return sql, [REWRITTEN_MARK, RETIRED_MARK, ComingSoon.ADMIN_MARK_SQL, *Offering.LIKE, *Offering.EXACT]
 
 
 def ready(data: dict, photos: dict[str, list[str]] | None = None) -> bool:

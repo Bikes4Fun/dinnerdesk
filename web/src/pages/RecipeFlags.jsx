@@ -6,6 +6,7 @@ import { Copy } from "../Copy.js";
 const QUEUES = [
   ["to_edit", "To edit", "Remove To edit tag"],
   ["hidden", "Hidden from everyone", "Show to everyone"],
+  ["coming_soon", "Coming soon", "Show to everyone"],
   ["delete_requested", "Deletion review", "Keep recipe"],
 ];
 
@@ -20,7 +21,7 @@ export function RecipeFlags() {
     setBusy(true);
     setErr("");
     try {
-      if (queue === "hidden") await api.retireRecipe(recipe.id, false);
+      if (queue === "hidden" || queue === "coming_soon") await api.retireRecipe(recipe.id, false);
       else await api.recipeWorkflow(recipe.id, { [queue]: false });
       setData(await api.flaggedRecipes());
     } catch (e) { setErr(e.message); }
@@ -35,7 +36,7 @@ export function RecipeFlags() {
         <h1>Recipes to edit</h1><span />
       </header>
       <div className="scroll pad ingredient-review">
-        <p>Manage recipes tagged for editing, hidden from everyone, or awaiting deletion review. Nothing here deletes a recipe.</p>
+        <p>Manage recipes tagged for editing, hidden from everyone, marked Coming soon, or awaiting deletion review.</p>
         {err && <p className="banner err" role="alert">{err}</p>}
         {!data ? <p>Loading recipes…</p> : <>
           <div className="tabs" role="group" aria-label="Recipe review lists">

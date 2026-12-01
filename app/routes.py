@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.db.catalog import COMING_SOON_MARK, public_recipe_sql
+from app.db.catalog import COMING_SOON_MARK, RETIRED_MARK, public_recipe_sql
 from app.domain.coming_soon import ComingSoon
 from app.domain.catalog_sync import RECIPE_WORKFLOW_FIELDS
 from app.domain.offering import Offering
@@ -79,6 +79,7 @@ from app.models import (
     PlacementPut,
     DevNotesPut,
     FavoritePut,
+    RecipeVisibilityPut,
     GroceryLineCreate,
     GroceryPatch,
     GroceryPreferencesPatch,
@@ -314,14 +315,14 @@ def _upsert_recipe_edit(
     )
 
 
-def _recipe_visible(row, household_id: int) -> bool:
+def _recipe_visible(row, household_id: int, *, admin: bool = False) -> bool:
     hid = row["household_id"]
     if hid is not None and hid != household_id:
         return False
     if hid is None and Offering.withheld(row["name"] or ""):
         return False
     # Coming soon: shown as a photo in Recipes only; not openable or plannable.
-    if _is_coming_soon(row):
+    if _is_coming_soon(row) and not (admin and ComingSoon.ADMIN_MARK in (row["provenance_json"] or "")):
         return False
     return True
 
@@ -780,16 +781,17 @@ _is_coming_soon = ComingSoon.is_row
 
 
 def _coming_soon_rows(db: PgConnection, q: str = "") -> list:
-    """Catalog recipes waiting for rewritten steps that already have our photo, by name."""
-    sql = ("SELECT r.* FROM recipes r WHERE r.household_id IS NULL AND r.provenance_json LIKE ?"
-           " AND COALESCE(r.photo_path, '') <> ''")
-    args: list = [COMING_SOON_MARK]
+    """Catalog recipes shown as placeholders, ordered by name."""
+    sql = ("SELECT r.* FROM recipes r WHERE r.household_id IS NULL AND r.provenance_json NOT LIKE ?"
+           " AND (r.provenance_json LIKE ? OR r.provenance_json LIKE ?)")
+    args: list = [RETIRED_MARK, COMING_SOON_MARK, ComingSoon.ADMIN_MARK_SQL]
     for tok in (hard_tokens(q) or search_tokens(q)) if q.strip() else []:
         sql += " AND r.name ILIKE ?"
         args.append(f"%{tok}%")
     return [
         r for r in db.execute(sql + " ORDER BY r.name", args).fetchall()
-        if usable_photo(r["photo_path"]) and not Offering.withheld(r["name"] or "")
+        if not Offering.withheld(r["name"] or "")
+        and (ComingSoon.ADMIN_MARK in (r["provenance_json"] or "") or usable_photo(r["photo_path"]))
     ]
 
 
@@ -998,7 +1000,7 @@ def get_recipe(
     admin=OptionalAdminDep,
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     return _recipe_out(db, row, household_id, admin is not None)
 
@@ -1095,23 +1097,24 @@ def put_reviewed(recipe_id: int, body: FavoritePut, db: PgConnection = DbDep,
 @router.put("/recipes/{recipe_id}/retired")
 def put_retired(
     recipe_id: int,
-    body: FavoritePut,
+    body: RecipeVisibilityPut,
     db: PgConnection = DbDep,
     household_id: int = HhDep,
     _admin=AdminDep,  # catalog changes are for the Dinnerdesk admins only
 ):
-    """Remove a catalog recipe from the app, or bring it back. Nothing is deleted: the recipe
-    stays in the database and its file (marked "retired"), plans and favorites that already use
-    it still open it, and no one is offered it again. The catalog sync writes it to the file."""
+    """Change catalog visibility while preserving the recipe and its content."""
     with transaction(db):
         row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-        if not row or not _recipe_visible(row, household_id):
+        if not row or not _recipe_visible(row, household_id, admin=True):
             raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
         if row["household_id"] is not None:
             raise HTTPException(400, {"error": "bad_request", "detail": "only catalog recipes can be removed from the app"})
         provenance = json.loads(row["provenance_json"] or "{}")
-        provenance["retired"] = bool(body.on)
+        provenance["retired"] = body.on and not body.coming_soon
         provenance["admin_retired_edited"] = True
+        if body.coming_soon or provenance.get("manual_coming_soon"):
+            provenance["manual_coming_soon"] = body.coming_soon
+            provenance["admin_manual_coming_soon_edited"] = True
         db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
                    (json.dumps(provenance), now(), recipe_id))
     _invalidate_all_pools()
@@ -3208,15 +3211,16 @@ def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _ad
     rows = collect_flagged_recipes(ROOT)
     save_flagged_recipes(ROOT, rows)
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
-    queues = {"to_edit": [], "hidden": [], "delete_requested": []}
+    queues = {"to_edit": [], "hidden": [], "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
         "SELECT id, name, household_id, provenance_json FROM recipes "
         "WHERE household_id IS NULL OR household_id = ? ORDER BY name, id", (household_id,)
     ):
         provenance = json.loads(recipe["provenance_json"] or "{}")
         item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None}
-        for queue, field in (("to_edit", "to_edit"), ("hidden", "retired"), ("delete_requested", "delete_requested")):
-            if provenance.get(field) is True and (queue != "hidden" or item["catalog"]):
+        for queue, field in (("to_edit", "to_edit"), ("hidden", "retired"),
+                             ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
+            if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)
     grouped: dict[str, list[dict]] = {}
     for row in rows:

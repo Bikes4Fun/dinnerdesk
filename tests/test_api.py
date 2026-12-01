@@ -2674,7 +2674,8 @@ def test_catalog_sync_state_files_and_import(tmp_path, monkeypatch):
             state = client.get('/api/catalog-sync/state', headers=auth).json()
             soup = next(r for r in state['recipes'] if r['slug'] == 'soup')
             assert soup['admin_edited'] == {'content': True, 'tags': True, 'photo': False, 'retired': False,
-                                            'reviewed': False, 'to_edit': False, 'delete_requested': False}
+                                            'reviewed': False, 'to_edit': False, 'delete_requested': False,
+                                            'manual_coming_soon': False}
             assert soup['content']['name'] == 'Better soup' and soup['tags'] == ['tested']
             assert state['files']['data/recipe_photos.json'] == hashlib.sha256(
                 (data / 'recipe_photos.json').read_bytes()).hexdigest()
@@ -2793,6 +2794,36 @@ def test_admin_removes_a_recipe_from_the_app_and_brings_it_back(tmp_path):
         assert any(r["id"] == 1 for r in client.get("/api/recipes").json()["recipes"])
 
 
+def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):
+    from app.deps import optional_admin
+
+    with _client(tmp_path) as client:
+        original = client.get("/api/recipes/1").json()
+        soon = client.put("/api/recipes/1/retired", json={"on": False, "coming_soon": True})
+        assert soon.status_code == 200
+        assert soon.json()["manual_coming_soon"] and not soon.json()["retired"]
+        assert client.get("/api/recipes/1").json()["instructions"] == original["instructions"]
+        queue = client.get("/api/dev/ingredient-review/flagged").json()["queues"]["coming_soon"]
+        assert [item["id"] for item in queue] == [1]
+
+        admin = client.app.dependency_overrides.pop(optional_admin)
+        try:
+            for query in ("", "?q=Soup"):
+                cards = client.get(f"/api/recipes{query}").json()["recipes"]
+                assert [card["coming_soon"] for card in cards if card["id"] == 1] == [True]
+            assert client.get("/api/recipes/1").status_code == 404
+        finally:
+            client.app.dependency_overrides[optional_admin] = admin
+
+        hidden = client.put("/api/recipes/1/retired", json={"on": True})
+        assert hidden.json()["retired"] and not hidden.json()["manual_coming_soon"]
+        assert not any(card["id"] == 1 for card in client.get("/api/recipes").json()["recipes"])
+        shown = client.put("/api/recipes/1/retired", json={"on": False})
+        assert not shown.json()["retired"]
+        cards = client.get("/api/recipes").json()["recipes"]
+        assert [card.get("coming_soon", False) for card in cards if card["id"] == 1] == [False]
+
+
 def test_admin_review_marker_persists_in_lists_and_copies_need_review(tmp_path):
     with _client(tmp_path) as client:
         assert client.get('/api/recipes/1').json()['reviewed'] is False
@@ -2849,7 +2880,7 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
     with _client(tmp_path) as client:
         endpoint = '/api/dev/ingredient-review/flagged'
         initial = client.get(endpoint).json()
-        assert initial['queues'] == {'to_edit': [], 'hidden': [], 'delete_requested': []}
+        assert initial['queues'] == {'to_edit': [], 'hidden': [], 'coming_soon': [], 'delete_requested': []}
         assert initial['reasons'][0]['recipes'][0]['recipe_id'] == 1
         plan = client.get('/api/plans/current').json()
         assert client.put(f"/api/plans/{plan['id']}/slots", json={'slots': [{'recipe_id': 1, 'servings': 4}]}).status_code == 200
@@ -2862,7 +2893,8 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
         assert any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.put('/api/recipes/1/retired', json={'on': True}).status_code == 200
         queues = client.get(endpoint).json()['queues']
-        assert all([r['id'] for r in queues[key]] == [1] for key in queues)
+        assert all([r['id'] for r in queues[key]] == [1] for key in ('to_edit', 'hidden', 'delete_requested'))
+        assert queues['coming_soon'] == []
         assert not any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.get('/api/recipes/1').status_code == 200
         assert client.get('/api/plans/current').json()['slots'][0]['recipe_id'] == 1

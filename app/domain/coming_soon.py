@@ -15,9 +15,11 @@ class ComingSoon:
     # provenance_json of a coming-soon row contains this (SQL LIKE pattern / plain text).
     MARK_SQL = '%"coming_soon": true%'
     MARK = '"coming_soon": true'
+    ADMIN_MARK = '"manual_coming_soon": true'
+    ADMIN_MARK_SQL = f"%{ADMIN_MARK}%"
     # What a coming-soon record keeps from the original: everything but its words.
     KEEP = ("id", "slug", "name", "servings", "cooking_minutes", "ingredients", "cookware",
-            "source_url", "tags", "photo_path", "variant_of")
+            "source_url", "tags", "photo_path", "variant_of", "manual_coming_soon")
 
     @classmethod
     def record(cls, data: dict) -> dict:
@@ -38,5 +40,6 @@ class ComingSoon:
 
     @classmethod
     def is_row(cls, row) -> bool:
-        """A database recipe row that is coming soon (catalog recipe marked at import)."""
-        return row["household_id"] is None and cls.MARK in (row["provenance_json"] or "")
+        """A catalog recipe marked as coming soon by an admin or by catalog import."""
+        flags = row["provenance_json"] or ""
+        return row["household_id"] is None and (cls.MARK in flags or cls.ADMIN_MARK in flags)

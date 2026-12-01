@@ -289,18 +289,29 @@ export function Recipe({ id }) {
 
   // Admin: hide a catalog recipe from everyone, or bring it back. Nothing is deleted; plans that
   // already use it still open it.
-  async function toggleRetired() {
+  async function setVisibility(on, comingSoon = false) {
     setShowMore(false);
-    const on = !recipe.retired;
     if (on && !window.confirm(`Hide “${recipe.name}” from everyone’s recipe lists and suggestions? Existing plans keep it. You can show it again from Recipes to edit.`)) return;
     setBusy(true);
     try {
-      setRecipe(await api.retireRecipe(recipe.id, on));
+      setRecipe(await api.retireRecipe(recipe.id, on, comingSoon));
     } catch (e) {
       setErr(e.message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function visibilityActions(menu = false) {
+    const role = menu ? "menuitem" : undefined;
+    return <>
+      <button type="button" role={role} onClick={() => setVisibility(!recipe.retired)} disabled={busy}>
+        {recipe.retired ? "Show to everyone" : "Hide from everyone"}
+      </button>
+      <button type="button" role={role} onClick={() => setVisibility(false, !recipe.manual_coming_soon)} disabled={busy}>
+        {recipe.manual_coming_soon ? "Show to everyone" : "Mark as Coming soon"}
+      </button>
+    </>;
   }
 
   async function updateWorkflow(changes) {
@@ -503,11 +514,7 @@ export function Recipe({ id }) {
                       Delete recipe
                     </button>
                   ) : null}
-                  {admin && recipe.catalog ? (
-                    <button type="button" role="menuitem" onClick={toggleRetired} disabled={busy}>
-                      {recipe.retired ? "Show to everyone" : "Hide from everyone"}
-                    </button>
-                  ) : null}
+                  {admin && recipe.catalog && visibilityActions(true)}
                   {admin && recipe.catalog && recipe.edited ? (
                     <button type="button" role="menuitem" onClick={restoreOriginal} disabled={busy || photoLoading}>
                       Restore original
@@ -591,15 +598,16 @@ export function Recipe({ id }) {
               Removed from the app. Only plans that already use it can open it.
             </p>
           )}
+          {recipe.manual_coming_soon && (
+            <p className="banner" role="status">Shown as Coming soon in the recipe list.</p>
+          )}
               {admin && (
                 <fieldset className="recipe-admin-actions" disabled={busy || photoLoading}>
                   <legend>Recipe management</legend>
                   <button type="button" onClick={() => updateWorkflow({ to_edit: !recipe.to_edit })}>
                     {recipe.to_edit ? "Remove To edit tag" : "Tag as To edit"}
                   </button>
-                  {recipe.catalog && <button type="button" onClick={toggleRetired}>
-                    {recipe.retired ? "Show to everyone" : "Hide from everyone"}
-                  </button>}
+                  {recipe.catalog && visibilityActions()}
                   <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>
                     {recipe.delete_requested ? "Cancel deletion request" : "Delete — send for review"}
                   </button>
