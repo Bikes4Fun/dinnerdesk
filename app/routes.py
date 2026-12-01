@@ -1101,7 +1101,7 @@ def put_reviewed(recipe_id: int, body: FavoritePut, db: PgConnection = DbDep,
                  household_id: int = HhDep, _admin=AdminDep):
     with transaction(db):
         row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-        if not row or not _recipe_visible(row, household_id):
+        if not row or not _recipe_visible(row, household_id, admin=True):
             raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
         provenance = json.loads(row["provenance_json"] or "{}")
         provenance["reviewed"] = body.on
@@ -1150,7 +1150,7 @@ def revert_recipe_edit(
     _admin=AdminDep,  # recipe editing is for the Dinnerdesk admins only
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=True):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     if row["household_id"] is not None:
         raise HTTPException(400, {"error": "bad_request", "detail": "restore is only for catalog recipes"})
@@ -1229,7 +1229,7 @@ def put_dev_notes(
     _admin=AdminDep,  # recipe editing is for the Dinnerdesk admins only
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=True):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     with transaction(db):
         db.execute(
