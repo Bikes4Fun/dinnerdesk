@@ -118,7 +118,7 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
         }}>
           {photos.map((item, index) => <div className="recipe-gallery-slide" key={item.path} role="group" aria-label={`Photo ${index + 1} of ${photos.length}`}>
             <FoodPhoto className="hero" path={item.path} alt={`${recipe.name}, photo ${index + 1}`} />
-            <PhotoCredit photo={item} onEdit={canEditCredit && item.uploaded ? () => editCredit(index) : undefined} />
+            <PhotoCredit photo={item} onEdit={canEditCredit ? () => editCredit(index) : undefined} />
           </div>)}
         </div>
         <div className="recipe-gallery-controls">
@@ -128,12 +128,12 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
           {canEdit && photo && !photo.primary && <button type="button" className="text-link" disabled={busy} onClick={primary}>{Copy.text("ui.make.primary")}</button>}
           {canEdit && photo && <button type="button" className="text-link" disabled={busy} onClick={remove}>{Copy.text("ui.delete.photo")}</button>}
         </div>
-        {canEditCredit && (photo?.uploaded ? (
+        {canEditCredit && photo && (
           <details key={photo.path} ref={creditEditor}>
             <summary>Edit photo credit</summary>
             <PhotoCreditEditor photo={photo} busy={busy} onSave={saveCredit} />
           </details>
-        ) : <p className="help">Select a photo uploaded to Dinnerdesk to edit its credit.</p>)}
+        )}
         {photo?.ai && <Tip id="recipes.ai-photo" className="ai-photo-tip">This photo was made with AI. It shows the kind of dish, not this exact recipe.</Tip>}
         {!photo?.ai && photo?.shared && <Tip id="recipes.shared-photo" className="ai-photo-tip">This photo is from a similar recipe, so it may not match this one exactly.</Tip>}
       </>}
@@ -149,7 +149,7 @@ export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
 }
 
 function PhotoCreditEditor({ photo, busy, onSave }) {
-  const saved = photo.credit?.startsWith("Photo: ") ? photo.credit.slice("Photo: ".length) : "";
+  const saved = photo.credit_override ?? "";
   const [choice, setChoice] = useState(saved && !CREDIT_PRESETS.includes(saved) ? "other" : saved);
   const [other, setOther] = useState(choice === "other" ? saved : "");
   const credit = choice === "other" ? other.trim() : choice;
@@ -160,7 +160,7 @@ function PhotoCreditEditor({ photo, busy, onSave }) {
     }}>
       <label>Photo credit{" "}
         <select value={choice} disabled={busy} onChange={event => setChoice(event.target.value)}>
-          <option value="">Photo uploaded to Dinnerdesk</option>
+          <option value="">Use original photo credit</option>
           {CREDIT_PRESETS.map(preset => <option key={preset} value={preset}>Photo: {preset}</option>)}
           <option value="other">Other</option>
         </select>

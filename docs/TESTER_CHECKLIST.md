@@ -28,8 +28,8 @@
 - [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
 - [ ] Tag a recipe's photos as good, find the recipe in Photos good, and remove the tag.
 - [ ] Type an Admin note and tag the recipe To edit without clicking Save notes. Verify
-  the note after reload and in the queue. Select an uploaded photo and open its credit
-  editor from both the gallery controls and the photo info popup.
+  the note after reload and in the queue. Select an existing catalog photo, open its credit
+  editor from the photo info popup, save a preset, then reset to the original credit.
 - [ ] In Ingredient catalog, add and rename a test item, combine it into an existing item,
   and search for the old name from Grocery. Remove a test catalog item and check that it
   leaves the shared pantry choices while personal pantry entries remain available.

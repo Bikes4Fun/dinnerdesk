@@ -301,7 +301,8 @@ Tag photos as good adds a recipe to the admin-only Photos good queue.
 Recipe management shows an optional, private Admin notes field. Tags, visibility changes
 and Kitchen-tested save the typed note together with the action. The same note appears in
 the matching recipe queues and can be saved on its own.
-The gallery shows Edit photo credit below a selected uploaded photo and inside its info popup.
+The gallery shows Edit photo credit below the selected catalog photo and inside its info popup.
+Admins can edit existing or uploaded photos and reset to the original credit.
 The web admin Ingredient catalog lists the shared pantry and grocery options and ingredient
 names from public recipes. Admins can add an item, rename it, change its pantry section,
 remove it from the shared choices, or combine it into another entry. Combined names resolve
