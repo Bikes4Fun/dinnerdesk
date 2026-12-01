@@ -568,11 +568,24 @@ struct TasteLabView: View {
   var swipe = false
   @State private var lab = TasteLab()
   @State private var editingFilters = false
+  @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.dismiss) private var dismiss
+  @EnvironmentObject private var session: Session
+  /// The "what Taste Lab keeps" note, dismissed once per device.
+  @AppStorage("dinnerdesk.tasteLabPrivacyNote") private var privacyNoteDismissed = false
+  @State private var showPrivacy = false
 
   var body: some View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .safeAreaInset(edge: .top) { if !privacyNoteDismissed { privacyNote } }
+      .sheet(isPresented: $showPrivacy) {
+        NavigationStack {
+          PrivacyView()
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showPrivacy = false } } }
+        }
+        .environmentObject(session)
+      }
       .background(Theme.bg)
       .background(ContentPopBlocker())
       .navigationTitle(title)
@@ -598,6 +611,33 @@ struct TasteLabView: View {
       .sheet(isPresented: swapShown) { SwapSheet(lab: lab) }
   }
 
+  /// A reminder where the data is made: what Taste Lab keeps, with a link to Privacy.
+  private var privacyNote: some View {
+    HStack(alignment: .top, spacing: 8) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(Copy.text("privacy.tastelab.note"))
+          .font(Theme.subtitle)
+          .foregroundStyle(Theme.ink)
+          .fixedSize(horizontal: false, vertical: true)
+        Button(Copy.text("privacy.tastelab.link")) { showPrivacy = true }
+          .font(Theme.chipLabel)
+          .foregroundStyle(Theme.accent)
+          .frame(minHeight: 44, alignment: .leading)
+      }
+      Spacer(minLength: 0)
+      Button { privacyNoteDismissed = true } label: {
+        Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+          .frame(width: 44, height: 44)
+      }
+      .accessibilityLabel(Copy.text("ui.dismiss.note"))
+    }
+    .padding(.leading, 14)
+    .padding(.top, 10)
+    .background(Theme.aubergineTint, in: RoundedRectangle(cornerRadius: 14))
+    .padding(.horizontal, 16)
+    .padding(.top, 8)
+  }
+
   private var inLab: Bool {
     switch lab.screen {
     case .welcome, .loading, .error: false
@@ -612,10 +652,10 @@ struct TasteLabView: View {
   private var title: String {
     switch lab.screen {
     case .swipe: "Keep going"
-    case .plan: "Suggested dinners"
+    case .plan: Copy.text("ui.review.your.suggestions")
     case .history: "Swipe history"
     case .empty: lab.phase == .free ? "No new meals to swipe" : "No meals match"
-    default: "Taste Lab"
+    default: Copy.text("tour.how.6.title")
     }
   }
 
@@ -637,9 +677,9 @@ struct TasteLabView: View {
   private var errorView: some View {
     VStack(spacing: 12) {
       EmptyState(
-        title: "Taste Lab didn't load", message: lab.error ?? "Something went wrong.",
+        title: Copy.text("ui.taste.lab.didnt.load"), message: lab.error ?? Copy.text("ui.something.went.wrong"),
         systemImage: "wifi.exclamationmark")
-      LabButton("Try again") { Task { await lab.boot(swipe: swipe) } }
+      LabButton(Copy.text("ui.try.again")) { Task { await lab.boot(swipe: swipe) } }
         .frame(maxWidth: 240)
     }
     .padding(20)
@@ -726,26 +766,29 @@ struct TasteLabView: View {
 
   private var planView: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 12) {
         Text("Plan \(min(lab.round + 1, TasteLab.planRounds)) of \(TasteLab.planRounds)")
           .font(Theme.count).foregroundStyle(Theme.muted)
           .frame(maxWidth: .infinity, alignment: .trailing)
         if lab.swapFrom == nil { banner }
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 12) {
           ForEach(lab.plan) { r in
-            // Side by side, not nested, so the bookmark gets its own taps and VoiceOver stop.
-            ZStack(alignment: .topLeading) {
-              Button { lab.openSwap(r.id) } label: { PlanMealCard(recipe: r) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Swap \(r.name)")
-              SaveForLater(recipeID: r.recipeId, name: r.name, small: true).padding(14)
+            SuggestedMealTile(name: r.name, minutes: r.mins, swap: { lab.openSwap(r.id) }) {
+              RecipePhoto(path: r.photo, fill: true)
+            }
+            .overlay(alignment: .topLeading) {
+              SaveForLater(recipeID: r.recipeId, name: r.name, small: true).padding(8)
             }
           }
         }
-        HStack(spacing: 10) {
-          LabButton("Not for us", systemImage: "hand.thumbsdown", primary: false) { lab.judgePlan("down") }
-          LabButton("This plan works", systemImage: "hand.thumbsup") { lab.judgePlan("up") }
+        Group {
+          if textSize.isAccessibilitySize {
+            VStack(spacing: 10) { planActions }
+          } else {
+            HStack(spacing: 10) { planActions }
+          }
         }
+        .padding(.top, 4)
         .disabled(lab.busy)
         links
         Button("Done for now") { lab.finish() }
@@ -753,8 +796,13 @@ struct TasteLabView: View {
           .foregroundStyle(Theme.muted)
           .frame(maxWidth: .infinity)
       }
-      .padding(20)
+      .padding()
     }
+  }
+
+  @ViewBuilder private var planActions: some View {
+    LabButton("This plan works") { lab.judgePlan("up") }
+    LabButton("Not for us", primary: false) { lab.judgePlan("down") }
   }
 
   private var doneView: some View {
@@ -863,7 +911,7 @@ private struct LabButton: View {
     Button(action: action) {
       HStack(spacing: 8) {
         if let systemImage { Image(systemName: systemImage) }
-        Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        Text(title).multilineTextAlignment(.center)
       }
       .font(Theme.action)
       .foregroundStyle(primary ? Theme.bg : Theme.ink)
@@ -871,7 +919,7 @@ private struct LabButton: View {
       .background(primary ? Theme.ink : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
       .overlay(
         RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .strokeBorder(primary ? Color.clear : Theme.line)
+          .strokeBorder(primary ? Color.clear : Theme.line, lineWidth: 1.5)
       )
     }
     .buttonStyle(.plain)
@@ -1001,6 +1049,66 @@ private struct HeroMosaic: View {
   }
 }
 
+private struct PhotoReportButton: View {
+  let recipeID: Int
+  let name: String
+  @State private var showing = false
+  @State private var note = ""
+  @State private var sending = false
+  @State private var reported = false
+  @State private var error: String?
+
+  var body: some View {
+    Button { showing = true } label: {
+      Image(systemName: reported ? "checkmark" : "flag")
+        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+        .frame(width: 32, height: 32)
+        .background(Theme.surface.opacity(0.94), in: Circle())
+        .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).disabled(reported)
+    .accessibilityLabel(reported ? "Photo reported: \(name)" : "Report photo: \(name)")
+    .sheet(isPresented: $showing) {
+      NavigationStack {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
+            Text(name).font(Theme.action)
+            Text(RecipeReportReason.photo.label).font(Theme.body)
+            TextField(Copy.text("ui.anything.to.add.optional"), text: $note, axis: .vertical)
+              .lineLimit(3...8).padding(12)
+              .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+            if let error { ErrorBanner(message: error) }
+            Button {
+              sending = true
+              error = nil
+              Task {
+                do {
+                  let _: Ok = try await API.send("recipes/\(recipeID)/report", method: "POST", body: [
+                    "reason": RecipeReportReason.photo.rawValue,
+                    "note": note.trimmingCharacters(in: .whitespacesAndNewlines)
+                  ])
+                  reported = true
+                  showing = false
+                } catch { self.error = error.localizedDescription }
+                sending = false
+              }
+            } label: {
+              Text(sending ? "Sending…" : Copy.text("ui.send.report")).font(Theme.action).foregroundStyle(Theme.bg)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain).disabled(sending)
+          }.padding()
+        }
+        .background(Theme.bg)
+        .navigationTitle(Copy.text("ui.report.photo")).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showing = false }.disabled(sending) } }
+        .interactiveDismissDisabled(sending)
+      }.tint(Theme.accent)
+    }
+  }
+}
+
 private struct SwipeCard: View {
   let recipe: LabRecipe
   var drag: CGFloat = 0
@@ -1011,6 +1119,11 @@ private struct SwipeCard: View {
       RecipePhoto(path: recipe.photo, fill: true)
         .overlay(alignment: .topLeading) {
           SaveForLater(recipeID: recipe.recipeId, name: recipe.name, small: true).padding(8)
+        }
+        .overlay(alignment: .topTrailing) {
+          if let id = recipe.recipeId, recipe.photo != nil {
+            PhotoReportButton(recipeID: id, name: recipe.name).padding(8)
+          }
         }
         .overlay {
           ZStack {
@@ -1100,36 +1213,6 @@ private struct SwipeStack: View {
   }
 }
 
-private struct PlanMealCard: View {
-  let recipe: LabRecipe
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      RecipePhoto(path: recipe.photo, fill: true)
-        .overlay(alignment: .topTrailing) {
-          Image(systemName: "arrow.left.arrow.right")
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Theme.ink)
-            .padding(7)
-            .background(Theme.surface.opacity(0.92), in: Circle())
-            .padding(8)
-            .accessibilityHidden(true)
-        }
-      Text(recipe.name)
-        .font(Theme.recipeCardName)
-        .foregroundStyle(Theme.ink)
-        .lineLimit(2, reservesSpace: true)
-        .multilineTextAlignment(.leading)
-      if let mins = recipe.mins {
-        Text("\(mins) min").font(Theme.recipeCardServing).foregroundStyle(Theme.muted)
-      }
-    }
-    .padding(10)
-    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
-  }
-}
-
 private struct SwapSheet: View {
   @Bindable var lab: TasteLab
 
@@ -1170,7 +1253,7 @@ private struct SwapSheet: View {
       }
       .safeAreaInset(edge: .bottom) {
         HStack(spacing: 10) {
-          LabButton("More options", primary: false) { lab.moreSwaps() }
+          LabButton(Copy.text("ui.more.options"), primary: false) { lab.moreSwaps() }
           LabButton("Save swap") { lab.applySwap() }
             .disabled(lab.swapPick == nil || lab.busy)
             .opacity(lab.swapPick == nil ? 0.5 : 1)

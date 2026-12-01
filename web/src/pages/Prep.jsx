@@ -2,13 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Icon } from "../icons.jsx";
-import { PrepTaskPresentation } from "../PrepTaskPresentation.js";
+import { PREP_REASONS } from "../reportOptions.js";
+export { PREP_REASONS } from "../reportOptions.js";
+import { PrepTaskPresentation, prepMealGroups } from "../PrepTaskPresentation.js";
 import "./prep.css";
+import { Copy } from "../Copy.js";
 
 /* Weekend prep, grouped by what the food is (#21): one row per item however many meals use it,
    one progress bar, and check-off that works like the grocery list (done items leave unless
-   "Show completed"). One item is open at a time (prep.html, #220): its steps, the meals it's for,
-   Done / Skip (both move on to the next item) and "Worth prepping ahead?". */
+   Copy.text("ui.show.completed")). One item is open at a time (prep.html, #220): its steps, the meals it's for,
+   Done / Skip (both move on to the next item) and "Worth prepping ahead?".
+   Copy.text("ui.by.meal") shows the same work under each meal: one row per task with a progress ring
+   (checks off that meal's steps only), a one-line summary, and the steps folded out. */
 
 const SECTIONS = [
   ["veg", "Vegetables"],
@@ -16,16 +21,8 @@ const SECTIONS = [
   ["protein", "Protein"],
   ["cheese", "Cheese & dairy"],
   ["sauce", "Sauces & dressings"],
-  ["other", "More prep"],
+  ["other", Copy.text("ui.more.prep")],
 ];
-export const PREP_REASONS = [
-  ["day_of", "Better done day-of"],
-  ["kept_badly", "Didn’t keep well"],
-  ["too_small", "Too small to bother"],
-  ["prep_differently", "Prep it differently"],
-  ["not_prep", "Not a prep step"],
-];
-
 const store = {
   get(key, fallback) {
     try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
@@ -44,11 +41,15 @@ export function Prep() {
   const [report, setReport] = useState(null); // task id whose "What's wrong?" box is open
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState(null); // { id, why }
+  const [mealGroups, setMealGroups] = useState([]);
+  const [view, setView] = useState(() => store.get("prep.view", "meal")); // "meal" | "task"
+  const [openMealTask, setOpenMealTask] = useState(null); // "mealId:taskId" open in By meal
 
   async function load() {
     const plan = await api.plan();
     const data = await api.prep(plan.id);
     setTasks(data.tasks);
+    setMealGroups(prepMealGroups(data));
     setOpenId((cur) => cur ?? data.tasks.find((t) => !t.done)?.id ?? null);
     setLoaded(true);
   }
@@ -59,9 +60,51 @@ export function Prep() {
 
   const patchLocal = (id, change) => setTasks((cur) => cur.map((t) => (t.id === id ? { ...t, ...change } : t)));
 
+  // Keep both views in step after a check: the task's steps and the by-meal copies.
+  function markSteps(taskId, mealId, keys, done) {
+    const hit = (meal, step) => (mealId == null || meal === mealId) && (keys == null || keys.includes(step.key));
+    setTasks((cur) => cur.map((t) => {
+      if (t.id !== taskId) return t;
+      const meals = (t.meals || []).map((m) => ({ ...m, steps: (m.steps || []).map((st) => (hit(m.id, st) ? { ...st, done } : st)) }));
+      const steps = meals.flatMap((m) => m.steps);
+      return { ...t, meals, done: steps.length ? steps.every((st) => st.done) : done };
+    }));
+    setMealGroups((cur) => cur.map((g) => ({
+      ...g,
+      tasks: g.tasks.map((t) => {
+        if (t.task_id !== taskId) return t;
+        const steps = t.steps.map((st) => (hit(g.id, st) ? { ...st, done } : st));
+        return { ...t, steps, done: steps.every((st) => st.done) };
+      }),
+    })));
+  }
+
+  // By meal: check one meal's steps of a task (never another meal's).
+  async function checkMealSteps(group, task, steps, done) {
+    if (steps.some((st) => st.key == null)) { // older cached task: only whole-task check
+      const full = tasks.find((t) => t.id === task.task_id);
+      if (full) toggle({ ...full, done: !done });
+      return;
+    }
+    const keys = steps.map((st) => st.key);
+    markSteps(task.task_id, group.id, keys, done);
+    try {
+      for (const key of keys) await api.checkPrepItem(task.task_id, { recipe_id: group.id, key, done });
+    } catch (e) {
+      setErr(e.message);
+      load().catch(() => {});
+    }
+  }
+
+  function chooseView(next) {
+    setView(next);
+    store.set("prep.view", next);
+  }
+
   async function toggle(task) {
     const done = !task.done;
     patchLocal(task.id, { done });
+    markSteps(task.id, null, null, done);
     setToast(done ? { id: task.id, why: false } : null);
     try {
       await api.patchPrep(task.id, done);
@@ -77,9 +120,11 @@ export function Prep() {
     patchLocal(task.id, { rating, reason: down ? reason : "", reason_note: down ? note : "" });
     try {
       await api.ratePrepTask(task.id, { rating, reason: down ? reason : "", note: down ? note : "" });
+      return true;
     } catch (e) {
       patchLocal(task.id, before);
       setErr(e.message);
+      return false;
     }
   }
 
@@ -121,7 +166,7 @@ export function Prep() {
         <button type="button" className="icon-btn mob-back" onClick={() => go("/more")} aria-label="Back">
           ←
         </button>
-        <h1>Weekend prep</h1>
+        <h1>{Copy.text("tour.how.4.title")}</h1>
         {total > 0 && (
           <button type="button" className="more-btn" aria-label="More options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon name="dots" size={24} />
@@ -130,7 +175,6 @@ export function Prep() {
       </header>
       {menu && (
         <div className="action-sheet prep-options">
-          {doneCount > 0 && <button type="button" onClick={() => { toggleShowDone(); setMenu(false); }}>{showDone ? "Hide completed" : `Show completed (${doneCount})`}</button>}
           <button type="button" onClick={() => { setMenu(false); window.print(); }}>Print prep</button>
           <button type="button" onClick={() => setMenu(false)}>Done</button>
         </div>
@@ -151,11 +195,29 @@ export function Prep() {
               <div style={{ width: `${pct}%` }} />
             </div>
 
-            {sections.map((s) => (
+            <div className="pz-view-row">
+              <div className="pz-view" role="group" aria-label="Show prep">
+                <button type="button" aria-pressed={view === "meal"} onClick={() => chooseView("meal")}>{Copy.text("ui.by.meal")}</button>
+                <button type="button" aria-pressed={view === "task"} onClick={() => chooseView("task")}>{Copy.text("ui.by.task")}</button>
+              </div>
+              {doneCount > 0 && (
+                <button type="button" className="pz-done-toggle" onClick={toggleShowDone}>
+                  {showDone ? Copy.text("ui.hide.completed") : `Show completed (${doneCount})`}
+                </button>
+              )}
+            </div>
+
+            {view === "meal" && (
+              <MealView groups={mealGroups} showDone={showDone} openKey={openMealTask}
+                onOpen={(key) => setOpenMealTask(openMealTask === key ? null : key)}
+                onCheck={checkMealSteps} />
+            )}
+
+            {view === "task" && sections.map((s) => (
               <section key={s.key} id={`prep-${s.key}`} className="pz-section">
                 <h2 className="pz-group-label"><span>{s.title}</span><span>{s.done} of {s.all.length}</span></h2>
                 {s.shown.length === 0
-                  ? <p className="pz-empty">All prepped here.</p>
+                  ? <p className="pz-empty">{Copy.text("ui.all.prepped.here")}</p>
                   : s.shown.map((t) => (
                     <PrepRow key={t.id} task={t} open={openId === t.id} reporting={report === t.id}
                       onCheck={() => check(t)}
@@ -163,8 +225,9 @@ export function Prep() {
                       onDone={() => { if (!t.done) toggle(t); openNext(t); }}
                       onSkip={() => openNext(t)}
                       onRate={(next) => { rate(t, next, next < 0 ? t.reason : ""); setReport(next < 0 ? t.id : null); }}
-                      onReport={() => setReport(report === t.id ? null : t.id)}
-                      onSend={(note) => { rate(t, -1, t.reason || "", note); setReport(null); }} />
+                      onSend={async (reason, note) => {
+                        if (await rate(t, -1, reason, note)) setReport(null);
+                      }} />
                   ))}
               </section>
             ))}
@@ -202,8 +265,79 @@ export function Prep() {
   );
 }
 
-function PrepRow({ task: t, open, reporting, onCheck, onOpen, onDone, onSkip, onRate, onReport, onSend }) {
+function MealView({ groups, showDone, openKey, onOpen, onCheck }) {
+  return groups.map((g) => {
+    const shown = showDone ? g.tasks : g.tasks.filter((t) => !t.done);
+    const left = g.tasks.filter((t) => !t.done).length;
+    return (
+      <section key={g.id} className="pz-meal">
+        <header className="pz-meal-head">
+          <a href={`/recipes/${g.id}`} onClick={(e) => { e.preventDefault(); go(`/recipes/${g.id}`); }}>{g.name}</a>
+          <span className="pz-meal-meta">{[g.day, left ? `${left} to prep` : "All prepped"].filter(Boolean).join(" · ")}</span>
+        </header>
+        {shown.map((t) => (
+          <MealTaskRow key={t.task_id} group={g} task={t} open={openKey === `${g.id}:${t.task_id}`}
+            onOpen={() => onOpen(`${g.id}:${t.task_id}`)} onCheck={onCheck} />
+        ))}
+      </section>
+    );
+  });
+}
+
+const RING = 2 * Math.PI * 11;
+
+function MealTaskRow({ group, task: t, open, onOpen, onCheck }) {
+  const done = t.steps.filter((st) => st.done).length;
+  const total = t.steps.length;
+  const summary = t.quantities.length ? t.quantities.join(" · ") : total === 1 ? "1 step" : `${total} steps`;
+  const progress = done > 0 && !t.done ? `${done} of ${total} · ` : "";
+  const id = `pz-meal-${group.id}-${t.task_id}`;
+  return (
+    <div className={`pz-mtask${open ? " open" : ""}${t.done ? " done" : ""}`}>
+      <div className="pz-mtask-head">
+        <button type="button" className="pz-ring" onClick={() => onCheck(group, t, t.steps, !t.done)}
+          aria-label={`${t.done ? "Mark not done" : Copy.text("ui.mark.done")}: ${t.title} for ${group.name}`}>
+          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+            <circle cx="14" cy="14" r="11" className="pz-ring-track" />
+            {done > 0 && !t.done && <circle cx="14" cy="14" r="11" className="pz-ring-fill" strokeDasharray={`${(RING * done) / total} ${RING}`} transform="rotate(-90 14 14)" />}
+            {t.done && <path d="M9.2 14.4l3.2 3L18.8 11" className="pz-ring-check" />}
+          </svg>
+        </button>
+        <button type="button" className="pz-toggle" aria-expanded={open} aria-controls={id} onClick={onOpen}>
+          <span className="pz-mtask-text">
+            <span className="pz-title">{t.title}</span>
+            <span className="pz-mtask-summary">{progress}{summary}</span>
+          </span>
+          <span className="pz-chev" aria-hidden="true"><Icon name="chevron-down" size={14} /></span>
+        </button>
+      </div>
+      {open && (
+        <div className="pz-mtask-body" id={id}>
+          {t.steps.map((st, i) => (
+            <div key={st.key ?? i} className={`pz-mstep${st.done ? " done" : ""}`}>
+              {st.key != null ? (
+                <button type="button" className="pz-check" aria-label={`${st.done ? "Mark not done" : "Mark done"}: ${st.text}`}
+                  onClick={() => onCheck(group, t, [st], !st.done)}>{st.done && <Icon name="check" size={12} />}</button>
+              ) : <span className="pz-check pz-check-off" aria-hidden="true" />}
+              <p>{st.text}
+                {st.quantities.length > 0 && <span className="pz-amount">{st.quantities.join(" · ")}</span>}
+                {st.added && <span className="pz-added">{Copy.text("ui.added.by.you")}</span>}</p>
+            </div>
+          ))}
+          {t.storage && <p className="pz-mtask-storage">{t.storage}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PrepRow({ task: t, open, reporting, onCheck, onOpen, onDone, onSkip, onRate, onSend }) {
+  const [reason, setReason] = useState(t.reason || "");
   const [note, setNote] = useState(t.reason_note || "");
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!reporting) { setReason(t.reason || ""); setNote(t.reason_note || ""); }
+  }, [reporting, t.reason, t.reason_note]);
   const amount = (t.quantities || []).filter(Boolean).join(" · ");
   const how = new PrepTaskPresentation(t).instructionGroups;
   return (
@@ -223,7 +357,7 @@ function PrepRow({ task: t, open, reporting, onCheck, onOpen, onDone, onSkip, on
           {how.map((h, i) => (
             <p key={i} className="pz-how">{t.meals.length > 1 && <strong>{h.meals.map((m) => m.name).join(", ")}: </strong>}{h.text}
               {h.quantities?.length > 0 && <span className="pz-amount">{h.quantities.join(" · ")}</span>}
-              {h.added && <span className="pz-added">Added by you</span>}</p>
+              {h.added && <span className="pz-added">{Copy.text("ui.added.by.you")}</span>}</p>
           ))}
           {t.storage && <p className="pz-how">{t.storage}</p>}
           {t.meals?.length > 0 && (
@@ -249,16 +383,28 @@ function PrepRow({ task: t, open, reporting, onCheck, onOpen, onDone, onSkip, on
             <button type="button" className="pz-fb-btn" aria-label="No, not worth it" aria-pressed={t.rating < 0} onClick={() => onRate(t.rating < 0 ? 0 : -1)}>
               <Icon name="thumbs-down" size={18} />
             </button>
-            <button type="button" className="pz-fb-btn" aria-label="Report a problem or send feedback" aria-expanded={reporting} onClick={onReport}>
-              <Icon name="flag" size={18} />
-            </button>
           </div>
           {reporting && (
             <div className="pz-report">
+              <div className="pz-chips" role="group" aria-label="Why not worth prepping ahead?">
+                {PREP_REASONS.map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={reason === id} disabled={sending}
+                    onClick={() => setReason(reason === id ? "" : id)}>{label}</button>
+                ))}
+              </div>
               <label htmlFor={`pz-report-${t.id}`}>What's wrong with this step?</label>
               <textarea id={`pz-report-${t.id}`} rows={2} maxLength={500} value={note}
-                placeholder="Wrong amount, unclear step, missing ingredient…" onChange={(e) => setNote(e.target.value)} />
-              <button type="button" onClick={() => onSend(note.trim())}>Send feedback</button>
+                disabled={sending} placeholder="Wrong amount, unclear step, missing ingredient…" onChange={(e) => setNote(e.target.value)} />
+              <button type="button" disabled={sending} onClick={async () => {
+                setSending(true);
+                try { await onSend(reason, note.trim()); } finally { setSending(false); }
+              }}>{sending ? "Sending…" : "Send feedback"}</button>
+            </div>
+          )}
+          {!reporting && t.rating < 0 && (
+            <div className="pz-saved-feedback">
+              {t.reason && <p>{PREP_REASONS.find(([id]) => id === t.reason)?.[1] || t.reason}</p>}
+              {t.reason_note && <p>{t.reason_note}</p>}
             </div>
           )}
         </div>
@@ -320,25 +466,25 @@ function MissingPrep({ onChange, onError }) {
       <button type="button" className="pz-missing-open" aria-expanded={open} onClick={openPanel}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v8M8 12h8" /></svg>
         <span>
-          <span className="pz-missing-title">Missing a prep step?</span>
-          <span className="muted">Pick a step from this week’s recipes.</span>
+          <span className="pz-missing-title">{Copy.text("ui.missing.a.prep.step")}</span>
+          <span className="muted">{Copy.text("ui.pick.a.step.from.this")}</span>
         </span>
       </button>
       {open && (
         <div className="pz-missing-body">
-          <p className="help">Tell us a step that would have saved time if you did it ahead. We’ll add it to your prep and use it to make prep better.</p>
+          <p className="help">{Copy.text("ui.tell.us.a.step.that")}</p>
           {meals == null ? <p className="muted">Loading…</p> : added ? (
             <div className="pz-missing-done" role="status">
               <span className="pz-missing-tick" aria-hidden="true">✓</span>
-              <strong>Added to your prep</strong>
+              <strong>{Copy.text("ui.added.to.your.prep")}</strong>
               <span>{added.text}</span>
               <span className="muted">{added.meal} · marked “Added by you”</span>
               <div className="pz-missing-actions">
-                <button type="button" className="btn-secondary" onClick={() => { setAdded(null); pickMeal(null); }}>Add another</button>
+                <button type="button" className="btn-secondary" onClick={() => { setAdded(null); pickMeal(null); }}>{Copy.text("ui.add.another")}</button>
                 <button type="button" className="btn-primary" onClick={() => { setAdded(null); pickMeal(null); setOpen(false); }}>Done</button>
               </div>
             </div>
-          ) : meals.length === 0 ? <p className="muted">Every step of this week’s recipes is already in prep.</p> : (
+          ) : meals.length === 0 ? <p className="muted">{Copy.text("ui.every.step.of.this.weeks")}</p> : (
             <>
               <h3 className="pz-missing-label">1 · Meal</h3>
               {meal ? (
@@ -371,7 +517,7 @@ function MissingPrep({ onChange, onError }) {
                       <div key={st.key} className="pz-missing-step is-added">
                         <span className="muted">Step {st.step} · in your prep{st.note ? ` · ${st.note}` : ""}</span>
                         <span>{st.text}</span>
-                        <button type="button" className="text-link" disabled={saving} onClick={() => save(meal, st, false)}>Remove from prep</button>
+                        <button type="button" className="text-link" disabled={saving} onClick={() => save(meal, st, false)}>{Copy.text("ui.remove.from.prep")}</button>
                       </div>
                     ) : (
                       <button key={st.key} type="button" role="radio" aria-checked={st.key === stepKey}

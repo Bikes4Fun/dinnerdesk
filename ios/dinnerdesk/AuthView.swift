@@ -6,6 +6,11 @@ import SwiftUI
 final class Session: ObservableObject {
   private static let guestKey = "dinnerdesk.guest"
   private static let feedbackTipKey = "dinnerdesk.feedbackTipSeen"
+  private static let whatsNewSeenKey = "dinnerdesk.whatsNewSeen"
+
+  // For a feature release or other major update, set a fresh ID and list only the changes
+  // being announced. Keep that ID across routine builds, or set this to nil to retire it.
+  private static let whatsNew: (id: String, changes: [String])? = nil
 
   @Published var status: AuthStatus?
   @Published var loadError: String?
@@ -23,30 +28,36 @@ final class Session: ObservableObject {
 
   var canContinueAsGuest: Bool { true }
 
+  /// Show the first-open privacy screen: this account or guest kitchen hasn't agreed to the
+  /// current privacy summary yet. An older server that doesn't say never blocks.
+  var needsPrivacyAgreement: Bool {
+    !needsSignIn && status?.privacyAgreed == false
+  }
+
   /// Show the quick start tour. Set it from anywhere (More, Settings) to replay the tour.
   @Published var showTour = false
   /// The household the tour was last checked for, so signing in from a guest kitchen checks again.
   private var tourCheckedFor: String?
   /// The tour is due but waits until the feedback tip is closed.
   private var tourPending = false
+  private var whatsNewPending = false
+  @Published var showWhatsNew = false
+  var whatsNewChanges: [String] { Self.whatsNew?.changes ?? [] }
   /// How to send a TestFlight screenshot (FeedbackTipView). Set it from More to show it again.
   @Published var showFeedbackTip = false
 
-  /// First run: the feedback tip once on this device (TestFlight only), then the tour once if the
-  /// household hasn't finished or skipped the current version (TourView.version), or this device
-  /// is on a new build.
+  /// Give the TestFlight feedback tip priority over onboarding and release announcements.
   func checkTour() async {
-    guard let status, !needsSignIn else { return }
+    guard let status, !needsSignIn, !needsPrivacyAgreement else { return }
     let key = "\(status.householdId ?? 0)"
     if tourCheckedFor != key {
       do {
         let prefs = try await KitchenAPI.prefs()
         tourCheckedFor = key
-        if TourView.isDue(prefs) || TourView.isNewBuild {
-          tourPending = true
-        } else {
-          // Nothing due: start counting from this build, so the next build opens the tour.
-          TourView.noteBuild()
+        tourPending = TourView.isDue(prefs)
+        whatsNewPending = false
+        if !tourPending, let announcement = Self.whatsNew, !announcement.changes.isEmpty {
+          whatsNewPending = UserDefaults.standard.string(forKey: Self.whatsNewSeenKey) != announcement.id
         }
       } catch {
         guard !API.isCancellation(error) else { return }
@@ -55,18 +66,29 @@ final class Session: ObservableObject {
     }
     if !UserDefaults.standard.bool(forKey: Self.feedbackTipKey), await FeedbackTipView.isBeta() {
       showFeedbackTip = true
-    } else if tourPending {
-      tourPending = false
-      showTour = true
+    } else {
+      presentPendingTourOrAnnouncement()
     }
   }
 
-  /// The feedback tip was closed: remember it, then open the tour if it was waiting.
   func feedbackTipClosed() {
     UserDefaults.standard.set(true, forKey: Self.feedbackTipKey)
+    presentPendingTourOrAnnouncement()
+  }
+
+  private func presentPendingTourOrAnnouncement() {
     if tourPending {
       tourPending = false
       showTour = true
+    } else if whatsNewPending {
+      whatsNewPending = false
+      showWhatsNew = true
+    }
+  }
+
+  func whatsNewClosed() {
+    if let announcement = Self.whatsNew {
+      UserDefaults.standard.set(announcement.id, forKey: Self.whatsNewSeenKey)
     }
   }
 
@@ -134,7 +156,7 @@ struct AuthGate<Content: View>: View {
             Text(err)
               .multilineTextAlignment(.center)
               .foregroundStyle(Theme.muted)
-            Button("Try again") { Task { await session.refresh() } }
+            Button(Copy.text("ui.try.again")) { Task { await session.refresh() } }
               .buttonStyle(.borderedProminent)
               .tint(Theme.accent)
           } else {
@@ -146,15 +168,17 @@ struct AuthGate<Content: View>: View {
         .background(Theme.bg)
       } else if session.needsSignIn {
         AuthView()
+      } else if session.needsPrivacyAgreement {
+        PrivacyAgreementView()
       } else {
         content()
           .safeAreaInset(edge: .top) {
             if session.status?.authenticated != true && !guestNoticeDismissed {
               VStack(alignment: .leading, spacing: 6) {
-                Text("Guest data can be lost if you reinstall the app. Create an account to protect it.")
+                Text(Copy.text("ui.guest.data.can.be.lost"))
                   .font(Theme.subtitle).foregroundStyle(Theme.muted)
                 HStack {
-                  Button("Sign in or create account") { showSignIn = true }
+                  Button(Copy.text("ui.sign.in.or.create.account")) { showSignIn = true }
                   Spacer()
                   Button("Dismiss") { guestNoticeDismissed = true }
                 }.font(Theme.subtitle)
@@ -183,6 +207,31 @@ struct AuthGate<Content: View>: View {
     }
     .sheet(isPresented: $session.showFeedbackTip, onDismiss: { session.feedbackTipClosed() }) {
       FeedbackTipView()
+    }
+    .sheet(isPresented: $session.showWhatsNew, onDismiss: { session.whatsNewClosed() }) {
+      NavigationStack {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            ForEach(session.whatsNewChanges.indices, id: \.self) { index in
+              Text(session.whatsNewChanges[index])
+                .font(Theme.body)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(20)
+        }
+        .background(Theme.bg)
+        .navigationTitle(Copy.text("tour.update.title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { session.showWhatsNew = false }
+          }
+        }
+      }
+      .tint(Theme.accent)
     }
     .fullScreenCover(isPresented: $session.showTour) {
       TourView()
@@ -215,6 +264,8 @@ struct AuthView: View {
   @State private var busy = false
   @State private var error: String?
   @State private var forgot = false
+  @State private var agreedPrivacy = false
+  @State private var showPrivacy = false
 
   init(isSheet: Bool = false) {
     self.isSheet = isSheet
@@ -223,6 +274,7 @@ struct AuthView: View {
   private var canSubmit: Bool {
     !busy && email.trimmingCharacters(in: .whitespaces).count >= 3
       && password.count >= (mode == .signUp ? 8 : 1)
+      && (mode == .signIn || agreedPrivacy)
   }
 
   /// Signing up with a username instead of an email.
@@ -254,7 +306,7 @@ struct AuthView: View {
         }
 
         Section {
-          TextField("Email or username", text: $email)
+          TextField(Copy.text("ui.email.or.username"), text: $email)
             .textContentType(.username)
             .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
@@ -263,22 +315,41 @@ struct AuthView: View {
             .textContentType(
               mode == .signUp ? UITextContentType.newPassword : UITextContentType.password)
           if mode == .signUp {
-            TextField("Household name (optional)", text: $householdName)
+            TextField(Copy.text("ui.household.name.optional"), text: $householdName)
           }
         } footer: {
           if mode == .signUp {
             VStack(alignment: .leading, spacing: 6) {
-              Text("At least 8 characters.")
+              Text(Copy.text("ui.at.least.8.characters"))
               if usernameOnly {
-                Text("No email means no password reset. If you forget your password, this account can't be recovered.")
+                Text(Copy.text("ui.no.email.means.no.password"))
                   .foregroundStyle(Theme.accent)
               }
             }
           } else {
-            Button("Forgot password?") { forgot = true }
+            Button(Copy.text("ui.forgot.password")) { forgot = true }
               .font(Theme.action)
               .foregroundStyle(Theme.accent)
               .padding(.top, 4)
+          }
+        }
+
+        if mode == .signUp {
+          Section {
+            Text(Copy.text("privacy.signup.note"))
+              .font(Theme.subtitle)
+              .foregroundStyle(Theme.ink)
+              .fixedSize(horizontal: false, vertical: true)
+              .padding(.vertical, 4)
+            Toggle(isOn: $agreedPrivacy) {
+              Text(Copy.text("privacy.signup.checkbox")).font(Theme.subtitle).foregroundStyle(Theme.ink)
+            }
+            .toggleStyle(CheckboxToggleStyle())
+            Button(Copy.text("privacy.link")) { showPrivacy = true }
+              .font(Theme.action)
+              .foregroundStyle(Theme.accent)
+          } footer: {
+            if !agreedPrivacy { Text(Copy.text("privacy.signup.needed")) }
           }
         }
 
@@ -307,12 +378,12 @@ struct AuthView: View {
 
         if session.canContinueAsGuest && !isSheet {
           Section {
-            Button("Continue as guest") { session.continueAsGuest() }
+            Button(Copy.text("ui.continue.as.guest")) { session.continueAsGuest() }
               .font(Theme.action)
               .frame(maxWidth: .infinity)
               .foregroundStyle(Theme.accent)
           } footer: {
-            Text("All features work as a guest. Create an account in Settings to protect your data; reinstalling the app or clearing its data can lose access.")
+            Text(Copy.text("ui.everything.works.as.a.guest"))
           }
         }
       }
@@ -328,6 +399,12 @@ struct AuthView: View {
       .onChange(of: mode) { _, _ in error = nil }
       .sheet(isPresented: $forgot) {
         ForgotPasswordView(email: email)
+      }
+      .sheet(isPresented: $showPrivacy) {
+        NavigationStack {
+          PrivacyView().environmentObject(session)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showPrivacy = false } } }
+        }
       }
     }
   }
@@ -345,7 +422,8 @@ struct AuthView: View {
         try await AuthAPI.signup(
           email: cleanEmail,
           password: password,
-          householdName: name.isEmpty ? "My household" : name
+          householdName: name.isEmpty ? Copy.text("ui.my.household") : name,
+          agreedPrivacy: agreedPrivacy
         )
         session.accountCreated()
       }
@@ -376,11 +454,11 @@ struct ForgotPasswordView: View {
         if sent {
           Section {
             VStack(alignment: .leading, spacing: 8) {
-              Label("Check your email", systemImage: "envelope")
+              Label(Copy.text("ui.check.your.email"), systemImage: "envelope")
                 .font(Theme.mealName)
                 .foregroundStyle(Theme.ink)
               Text(
-                "If \(email) has an account with an email on file, a reset link is on its way to that email. It works once, for 1 hour. After you set a new password, come back here and sign in."
+                "If \(email) has an account with a verified email, a reset link is on its way to that email. It works once, for 1 hour. After you set a new password, come back here and sign in."
               )
               .foregroundStyle(Theme.muted)
             }
@@ -394,7 +472,7 @@ struct ForgotPasswordView: View {
               .textInputAutocapitalization(.never)
               .autocorrectionDisabled()
           } footer: {
-            Text("We'll email you a link to set a new password.")
+            Text(Copy.text("ui.well.email.you.a.link"))
           }
           if let error {
             Section {
@@ -409,7 +487,7 @@ struct ForgotPasswordView: View {
             } label: {
               HStack {
                 Spacer()
-                if busy { ProgressView() } else { Text("Send reset link").bold() }
+                if busy { ProgressView() } else { Text(Copy.text("ui.send.reset.link")).bold() }
                 Spacer()
               }
             }
@@ -421,7 +499,7 @@ struct ForgotPasswordView: View {
       }
       .scrollContentBackground(.hidden)
       .background(Theme.bg)
-      .navigationTitle("Reset password")
+      .navigationTitle(Copy.text("ui.reset.password"))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -443,5 +521,26 @@ struct ForgotPasswordView: View {
     } catch {
       self.error = KitchenAPI.message(error)
     }
+  }
+}
+
+/// A square checkbox for the privacy agreement: a switch reads as a setting, not an agreement.
+struct CheckboxToggleStyle: ToggleStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    Button { configuration.isOn.toggle() } label: {
+      HStack(alignment: .top, spacing: 12) {
+        Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+          .font(.title2)
+          .foregroundStyle(Theme.ink)
+        configuration.label
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .frame(minHeight: 44)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(configuration.isOn ? [.isButton, .isSelected] : .isButton)
   }
 }

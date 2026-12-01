@@ -4,18 +4,19 @@ import Foundation
 
 /// Search filter chips on the Recipes screen. Same keys and labels as web and Android.
 nonisolated enum RecipeSearchFilter: String, CaseIterable, Identifiable, Sendable {
-  case fav, tryLater, popular, quick, pantry, hidden, comingSoon
+  case fav, tryLater, popular, reviewed, quick, pantry, hidden, comingSoon
   var id: String { rawValue }
 
   var label: String {
     switch self {
-    case .fav: "Your favorites"
-    case .tryLater: "To try"
+    case .fav: Copy.text("ui.your.favorites.2")
+    case .tryLater: Copy.text("ui.to.try.2")
     case .popular: "Popular"
     case .quick: "Quick"
-    case .pantry: "Uses pantry"
+    case .pantry: Copy.text("ui.uses.pantry")
     case .hidden: "Hidden"
-    case .comingSoon: "Coming soon"
+    case .comingSoon: Copy.text("ui.coming.soon")
+    case .reviewed: "Kitchen-tested"
     }
   }
 }
@@ -77,6 +78,7 @@ nonisolated struct RecipeCollections: Sendable {
   {
     var out = filters.contains(.comingSoon) ? rows.filter(\.comingSoon) : rows
     if filters.contains(.fav) { out = out.filter(\.favorited) }
+    if filters.contains(.reviewed) { out = out.filter(\.reviewed) }
     if filters.contains(.tryLater) { out = out.filter(\.toTry) }
     if filters.contains(.popular) { out = out.filter { $0.tags.contains("popular") } }
     if filters.contains(.quick) { out = out.filter { ($0.cookingMinutes ?? 99) <= 30 } }

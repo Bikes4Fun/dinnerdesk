@@ -10,9 +10,15 @@ object AuthApi {
         Api.send<Ok>("auth/login", "POST", mapOf("email" to email, "password" to password))
     }
 
-    suspend fun signup(email: String, password: String, householdName: String) {
-        Api.send<Ok>("auth/signup", "POST", mapOf("email" to email, "password" to password, "household_name" to householdName))
+    suspend fun signup(email: String, password: String, householdName: String, agreedPrivacy: Boolean) {
+        Api.send<Ok>(
+            "auth/signup", "POST",
+            mapOf("email" to email, "password" to password, "household_name" to householdName, "agreed_privacy" to agreedPrivacy),
+        )
     }
+
+    /** The first-open privacy screen's "I understand, continue" (this account, or this guest kitchen). */
+    suspend fun agreeToPrivacy() { Api.send<Ok>("privacy/agree", "POST") }
 
     /** Emails a reset link if the address has an account. Same answer either way. */
     suspend fun forgotPassword(email: String) {
@@ -33,7 +39,7 @@ object AuthApi {
 object KitchenApi {
     suspend fun prefs(): JsonObject {
         val household = Api.jsonObject("household")
-        return household["prefs"] as? JsonObject ?: throw ApiError(200, "Missing or invalid household preferences")
+        return household["prefs"] as? JsonObject ?: throw ApiError(200, Copy.text("ui.missing.or.invalid.household.preferences"))
     }
 
     /** Server merges top-level keys, so send only what changed. */
@@ -129,7 +135,7 @@ object KitchenDefaults {
             }
         }
         while (out.endsWith("-")) out.setLength(out.length - 1)
-        if (out.isEmpty()) throw ApiError(400, """{"detail":"A name must contain a letter or number"}""")
+        if (out.isEmpty()) throw ApiError(400, """{"detail":Copy.text("ui.a.name.must.contain.a")}""")
         return out.toString()
     }
 }

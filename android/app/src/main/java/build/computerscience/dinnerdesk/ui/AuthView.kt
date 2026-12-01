@@ -39,7 +39,7 @@ import build.computerscience.dinnerdesk.data.AuthApi
 import build.computerscience.dinnerdesk.data.Copy
 import kotlinx.coroutines.launch
 
-private enum class AuthMode(val title: String) { SignIn("Sign in"), SignUp("Create account") }
+private enum class AuthMode(val title: String) { SignIn(Copy.text("ui.sign.in")), SignUp(Copy.text("ui.create.account")) }
 
 /** Sign in or create an account. `isSheet` when shown from Settings (adds Cancel). */
 @Composable
@@ -54,8 +54,11 @@ fun AuthView(isSheet: Boolean = false) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var forgot by remember { mutableStateOf(false) }
+    var agreedPrivacy by rememberSaveable { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
 
-    val canSubmit = !busy && email.trim().length >= 3 && password.length >= (if (mode == AuthMode.SignUp) 8 else 1)
+    val canSubmit = !busy && email.trim().length >= 3 && password.length >= (if (mode == AuthMode.SignUp) 8 else 1) &&
+        (mode == AuthMode.SignIn || agreedPrivacy)
     val usernameOnly = mode == AuthMode.SignUp && email.trim().isNotEmpty() && !email.contains("@")
 
     fun submit() {
@@ -68,7 +71,7 @@ fun AuthView(isSheet: Boolean = false) {
                     AuthApi.login(cleanEmail, password)
                 } else {
                     val name = householdName.trim()
-                    AuthApi.signup(cleanEmail, password, name.ifEmpty { "My household" })
+                    AuthApi.signup(cleanEmail, password, name.ifEmpty { Copy.text("ui.my.household") }, agreedPrivacy)
                 }
                 password = ""
                 session.refresh()
@@ -94,23 +97,41 @@ fun AuthView(isSheet: Boolean = false) {
             FormSection(footer = {
                 if (mode == AuthMode.SignUp) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("At least 8 characters.", style = Theme.subtitle, color = Theme.muted)
+                        Text(Copy.text("ui.at.least.8.characters"), style = Theme.subtitle, color = Theme.muted)
                         if (usernameOnly) {
-                            Text("No email means no password reset. If you forget your password, this account can't be recovered.", style = Theme.subtitle, color = Theme.accent)
+                            Text(Copy.text("ui.no.email.means.no.password"), style = Theme.subtitle, color = Theme.accent)
                         }
                     }
                 } else {
-                    Text("Forgot password?", style = Theme.action, color = Theme.accent, modifier = Modifier.padding(top = 4.dp).clickable { forgot = true })
+                    Text(Copy.text("ui.forgot.password"), style = Theme.action, color = Theme.accent, modifier = Modifier.padding(top = 4.dp).clickable { forgot = true })
                 }
             }) {
-                FormField(email, { email = it }, "Email or username", KeyboardOptions(keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false))
+                FormField(email, { email = it }, Copy.text("ui.email.or.username"), KeyboardOptions(keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false))
                 Hairline()
                 FormField(password, { password = it }, "Password", KeyboardOptions(keyboardType = KeyboardType.Password), password = true)
                 if (mode == AuthMode.SignUp) {
                     Hairline()
-                    FormField(householdName, { householdName = it }, "Household name (optional)")
+                    FormField(householdName, { householdName = it }, Copy.text("ui.household.name.optional"))
                 }
             }
+            if (mode == AuthMode.SignUp) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        Copy.text("privacy.signup.note"), style = Theme.subtitle, color = Theme.ink,
+                        modifier = Modifier.fillMaxWidth().background(Theme.aubergineTint, RoundedCornerShape(12.dp)).padding(12.dp),
+                    )
+                    AgreeCheckbox(agreedPrivacy, { agreedPrivacy = it }, Copy.text("privacy.signup.checkbox"))
+                    Text(
+                        Copy.text("privacy.link"), style = Theme.action, color = Theme.accent,
+                        modifier = Modifier.heightIn(min = 44.dp).clickable { showPrivacy = true }.padding(vertical = 10.dp),
+                    )
+                    if (!agreedPrivacy) Text(Copy.text("privacy.signup.needed"), style = Theme.subtitle, color = Theme.muted)
+                }
+            }
+            if (showPrivacy) PrivacyPolicyDialog { showPrivacy = false }
             error?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorBanner(it) } }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Box(
@@ -129,9 +150,9 @@ fun AuthView(isSheet: Boolean = false) {
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(Theme.surface)
                             .clickable { session.continueAsGuest() },
                         contentAlignment = Alignment.Center,
-                    ) { Text("Continue as guest", style = Theme.action, color = Theme.accent) }
+                    ) { Text(Copy.text("ui.continue.as.guest"), style = Theme.action, color = Theme.accent) }
                     Text(
-                        "All features work as a guest. Create an account in Settings to protect your data; reinstalling the app or clearing its data can lose access.",
+                        Copy.text("ui.everything.works.as.a.guest"),
                         style = Theme.subtitle, color = Theme.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
@@ -152,23 +173,23 @@ fun ForgotPasswordView(initialEmail: String) {
     val canSend = !busy && email.contains("@")
 
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
-        SheetBar(title = "Reset password", cancel = if (sent) "Done" else "Cancel")
+        SheetBar(title = Copy.text("ui.reset.password"), cancel = if (sent) "Done" else "Cancel")
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (sent) {
                 FormSection {
                     Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Email, null, tint = Theme.accent)
-                            Text("Check your email", style = Theme.mealName, color = Theme.ink)
+                            Text(Copy.text("ui.check.your.email"), style = Theme.mealName, color = Theme.ink)
                         }
                         Text(
-                            "If $email has an account, a reset link is on its way. It works once, for 1 hour. After you set a new password, come back here and sign in.",
+                            "If $email has an account with a verified email, a reset link is on its way. It works once, for 1 hour. After you set a new password, come back here and sign in.",
                             style = Theme.body, color = Theme.muted,
                         )
                     }
                 }
             } else {
-                FormSection(footer = { Text("We'll email you a link to set a new password.") }) {
+                FormSection(footer = { Text(Copy.text("ui.well.email.you.a.link")) }) {
                     FormField(email, { email = it }, "Email", KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
                 }
                 error?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorBanner(it) } }
@@ -193,7 +214,7 @@ fun ForgotPasswordView(initialEmail: String) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                        else Text("Send reset link", style = Theme.action, color = Color.White)
+                        else Text(Copy.text("ui.send.reset.link"), style = Theme.action, color = Color.White)
                     }
                 }
             }

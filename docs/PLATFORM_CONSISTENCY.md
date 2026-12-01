@@ -15,6 +15,9 @@ or API method existing does not prove that all of its controls work or have matc
 | Plan, groceries, recipes, prep, ranking | `app/routes.py`, `app/domain/`, `app/db/` | Web `api.js`/`week.jsx`; iOS `Store.swift`; Android `data/Store.kt` |
 | Filter choices and diet-specific protein choices | `shared/filter-options.json` | Generated native filter models and web definitions |
 | User-facing shared wording | `ios/dinnerdesk/copy.json` | Native Copy adapters and web `Copy` class; tour descriptions read the same keys |
+| Privacy policy (full text) | `ios/dinnerdesk/copy.json` (`privacy.policy.*`) | All three Privacy screens read it; `docs/PRIVACY.md` is written from it by `scripts/write_privacy_md.py`; `tests/test_privacy_policy.py` checks |
+| Brand name and colors | `shared/brand.json` | Each app keeps its own copy (CSS, Swift, Kotlin); `tests/test_brand_consistency.py` fails on drift |
+| Any phrase shown in two or more apps | `ios/dinnerdesk/copy.json` via `Copy.text(...)` | `tests/test_shared_phrases.py` fails when a new phrase is typed in two apps; deliberate exceptions in `tests/shared_phrases_allowed.txt` |
 | HTTP errors, session state, cache | API contract; semantics must agree | Each platform's API/cache/session services |
 | Photos, thumbs, ingredient quantities, step formatting | Recipe API and domain rules | Reusable photo, thumbs, quantity and step components per platform |
 | Administration | Server admin authorization | Web admin pages only |
@@ -35,7 +38,7 @@ Cross-platform reuse means sharing data/contracts, not trying to run SwiftUI in 
 | Recipe search, favorites, To try, hidden recipes | Recipes/Recipe pages | `RecipesView.swift` | `RecipesView.kt` | Implementations present; compare all list and detail actions |
 | Own recipes, import, edit, restore/copy | MyRecipes/Recipe | `MyRecipesView.swift`, Recipes | `MyRecipesView.kt`, Recipes | Implementations present; compare editing and ownership boundaries |
 | Recipe photo gallery and uploads | `RecipeGallery.jsx` | Recipes gallery | Recipes gallery | Compare primary/delete/upload and failure handling |
-| Recipe, grocery and prep reports | Recipe/Grocery/Prep | Model enums and views | Model enums, Store and views | IDs/labels duplicated; consolidation pending |
+| Recipe, grocery and prep reports | Recipe/Grocery/Prep | Generated report enums and views | Generated report enums, Store and views | One `shared/report-options.json` vocabulary; device checks remain |
 | Shopping, store/aisle, custom lines | Grocery/Stores | Grocery/GroceryStore | Grocery/GroceryStore | Implementations present; compare edits, ordering and persistence |
 | Pantry, staples, substitutions, kitchen | Kitchen/Pantry pages | Kitchen/Pantry | Kitchen views and KitchenApi | Implementations present; compare all actions |
 | Prep check-offs, votes, missing steps | Prep page | `PrepView.swift` | `PrepView.kt` | Another session owns #116 changes; coordinate before editing |
@@ -51,7 +54,8 @@ Cross-platform reuse means sharing data/contracts, not trying to run SwiftUI in 
 - [x] Establish shared-system ownership and source inventory.
 - [x] Centralize filter definitions; include Android in drift checks.
 - [x] Match diet-specific protein selection on all clients.
-- [ ] Consolidate shared copy and report choices.
+- [x] Consolidate tour descriptions and recipe/grocery/prep report choices.
+- [ ] Audit remaining screen copy and other shared choices for duplication.
 - [ ] Audit every user action, including empty, error and offline states.
 - [ ] Close remaining confirmed gaps with focused tests.
 - [ ] Complete web, iOS and Android device verification.

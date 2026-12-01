@@ -1,7 +1,10 @@
 import FoodPhoto from "./FoodPhoto.jsx";
+import { RecipeStatusLine } from "./ReviewedBadge.jsx";
+import { RecipeThumbnailActions } from "./RecipeThumbnailActions.jsx";
 import { api } from "./api.js";
 import { go } from "./nav.js";
 import { useWeek } from "./week.jsx";
+import { Copy } from "./Copy.js";
 
 export function hasTag(r, tag) {
   return (r.tags || []).includes(tag);
@@ -12,24 +15,27 @@ function ComingSoonPhoto({ path, className }) {
   return (
     <div className="coming-soon" aria-label="Coming soon">
       <FoodPhoto className={className} path={path} />
-      <span className="coming-soon-tag">Coming soon</span>
+      <span className="coming-soon-tag">{Copy.text("ui.coming.soon")}</span>
     </div>
   );
 }
 
-export function RecipeCard({ recipe, onChange }) {
+export function RecipeCard({ recipe, onChange, admin = false }) {
   if (recipe.coming_soon) {
     return (
-      <div className="card is-coming-soon" aria-disabled="true">
-        <div className="card-img"><ComingSoonPhoto path={recipe.photo_path} /></div>
+      <div className="card is-coming-soon" aria-disabled={admin ? undefined : true}>
+        <div className="card-img"><ComingSoonPhoto path={recipe.photo_path} />
+          {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} />}
+        </div>
         <p className="card-name">{recipe.name}</p>
+        <RecipeStatusLine recipe={recipe} />
       </div>
     );
   }
-  return <ReadyRecipeCard recipe={recipe} onChange={onChange} />;
+  return <ReadyRecipeCard recipe={recipe} onChange={onChange} admin={admin} />;
 }
 
-function ReadyRecipeCard({ recipe, onChange }) {
+function ReadyRecipeCard({ recipe, onChange, admin }) {
   const { weekIds, toggleRecipe } = useWeek();
   const on = weekIds.has(recipe.id);
 
@@ -44,13 +50,13 @@ function ReadyRecipeCard({ recipe, onChange }) {
   return (
     <div className="card">
       <div className="card-img">
-        <button type="button" className="card-open" onClick={() => go(`/recipes/${recipe.id}`)}>
+        <a href={`/recipes/${recipe.id}`} className="card-open" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
           <FoodPhoto path={recipe.photo_path} />
-        </button>
+        </a>
         <button
           type="button"
           className={`card-heart${recipe.favorited ? " is-on" : ""}`}
-          aria-label={recipe.favorited ? "Remove from your favorites" : "Save to your favorites"}
+          aria-label={recipe.favorited ? Copy.text("ui.remove.from.your.favorites") : Copy.text("ui.save.to.your.favorites")}
           onClick={heart}
         >
           {recipe.favorited ? "♥" : "♡"}
@@ -58,32 +64,38 @@ function ReadyRecipeCard({ recipe, onChange }) {
         <button
           type="button"
           className={`card-add${on ? " is-on" : ""}`}
-          aria-label={on ? "Already on plan" : "Add to plan"}
+          aria-label={on ? "Already on plan" : Copy.text("ui.add.to.plan")}
           onClick={() => { if (!on) toggleRecipe(recipe); }}
         >
           {on ? "✓" : "+"}
         </button>
+        {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} />}
       </div>
-      <button type="button" className="card-open" onClick={() => go(`/recipes/${recipe.id}`)}>
+      <a href={`/recipes/${recipe.id}`} className="card-open" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
         <p className="card-name">{recipe.name}</p>
-      </button>
+        <RecipeStatusLine recipe={recipe} />
+      </a>
     </div>
   );
 }
 
-export function RecipeRow({ recipe, onChange }) {
+export function RecipeRow({ recipe, onChange, admin = false }) {
   if (recipe.coming_soon) {
     return (
-      <div className="recipe-row is-coming-soon" aria-disabled="true">
-        <div className="thumb-wrap"><ComingSoonPhoto className="thumb-sq" path={recipe.photo_path} /></div>
-        <div className="recipe-copy"><strong>{recipe.name}</strong></div>
+      <div className="recipe-row is-coming-soon" aria-disabled={admin ? undefined : true}>
+        <div className="thumb-wrap"><ComingSoonPhoto className="thumb-sq" path={recipe.photo_path} />
+        </div>
+        <div className="recipe-copy"><strong>{recipe.name}</strong>
+        <RecipeStatusLine recipe={recipe} />
+          {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} inline />}
+        </div>
       </div>
     );
   }
-  return <ReadyRecipeRow recipe={recipe} onChange={onChange} />;
+  return <ReadyRecipeRow recipe={recipe} onChange={onChange} admin={admin} />;
 }
 
-function ReadyRecipeRow({ recipe, onChange }) {
+function ReadyRecipeRow({ recipe, onChange, admin }) {
   const { weekIds, toggleRecipe } = useWeek();
   const on = weekIds.has(recipe.id);
 
@@ -98,25 +110,29 @@ function ReadyRecipeRow({ recipe, onChange }) {
   return (
     <div className="recipe-row">
       <div className="thumb-wrap">
-        <button type="button" className="recipe-open-photo" onClick={() => go(`/recipes/${recipe.id}`)}>
+        <a href={`/recipes/${recipe.id}`} className="recipe-open-photo" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
           <FoodPhoto className="thumb-sq" path={recipe.photo_path} />
-        </button>
+        </a>
         <button
           type="button"
           className={on ? "check-circle" : "add-circle"}
-          aria-label={on ? "Already on plan" : "Add to plan"}
+          aria-label={on ? "Already on plan" : Copy.text("ui.add.to.plan")}
           onClick={() => { if (!on) toggleRecipe(recipe); }}
         >
           {on ? "✓" : "+"}
         </button>
       </div>
-      <button type="button" className="recipe-copy" onClick={() => go(`/recipes/${recipe.id}`)}>
+      <div className="recipe-copy">
+      <a href={`/recipes/${recipe.id}`} className="recipe-open-copy" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
         <strong>{recipe.name}</strong>
-      </button>
+        <RecipeStatusLine recipe={recipe} />
+      </a>
+      {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} inline />}
+      </div>
       <button
         type="button"
         className={`row-heart${recipe.favorited ? " is-on" : ""}`}
-        aria-label={recipe.favorited ? "Remove from your favorites" : "Save to your favorites"}
+        aria-label={recipe.favorited ? Copy.text("ui.remove.from.your.favorites") : Copy.text("ui.save.to.your.favorites")}
         onClick={heart}
       >
         {recipe.favorited ? "♥" : "♡"}

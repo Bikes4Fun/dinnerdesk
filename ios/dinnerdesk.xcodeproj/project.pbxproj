@@ -88,13 +88,18 @@
 				MyRecipesView.swift,
 				PantryMatch.swift,
 				PantryView.swift,
+				PlanToastBar.swift,
 				PlanView.swift,
 				PrepView.swift,
 				RecipeCollections.swift,
+				ReviewedBadge.swift,
+				PrivacyAgreementView.swift,
+				PrivacySummaryView.swift,
 				PrivacyInfo.xcprivacy,
 				Quantity.swift,
 				RecipePhoto.swift,
 				RecipesView.swift,
+				RecipeTile.swift,
 				SettingsView.swift,
 				StarTip.swift,
 				StepTimer.swift,
@@ -336,7 +341,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Dinnerdesk;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dinner Desk";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = dinnerdesk.dinnerdesk;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -359,7 +364,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Dinnerdesk;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dinner Desk";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = dinnerdesk.dinnerdesk;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;

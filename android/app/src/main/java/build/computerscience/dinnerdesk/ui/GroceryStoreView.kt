@@ -61,6 +61,7 @@ import build.computerscience.dinnerdesk.data.ShopAisle
 import build.computerscience.dinnerdesk.data.ShopStore
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import build.computerscience.dinnerdesk.data.Copy
 
 private enum class PlacementTab { Unset, All }
 
@@ -78,6 +79,9 @@ fun GroceryStoreView() {
     var newStore by remember { mutableStateOf("") }
     var addingStore by remember { mutableStateOf(false) }
     var doomedStore by remember { mutableStateOf<ShopStore?>(null) }
+    // Renaming keeps the store's id, so every item stays assigned to it.
+    var renamingStore by remember { mutableStateOf<ShopStore?>(null) }
+    var renamedTo by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     suspend fun load() {
@@ -138,13 +142,13 @@ fun GroceryStoreView() {
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
         NavBar("Stores & aisles")
         TextBox(
-            query, { query = it }, "Search items", modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), corner = 10.dp,
+            query, { query = it }, Copy.text("ui.search.items"), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), corner = 10.dp,
             background = Color(0x1F767680), border = Color.Transparent,
             leading = { Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(18.dp)) },
         )
         ThemeList({ load() }) {
             error?.let { Box(Modifier.padding(16.dp)) { ErrorBanner(it) } }
-            ListHeader("Your stores")
+            ListHeader(Copy.text("ui.your.stores"))
             Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Flow(8.dp) {
                     for (shop in stores) key(shop.id) {
@@ -153,6 +157,11 @@ fun GroceryStoreView() {
                         Box {
                             KitchenChip(shop.name, items.count { it.store == shop.id }, selected = false) { open = true }
                             DropdownMenu(open, { open = false }, containerColor = Theme.surface) {
+                                DropdownMenuItem({ Text("Rename ${shop.name}", style = Theme.body, color = Theme.ink) }, {
+                                    open = false
+                                    renamedTo = shop.name
+                                    renamingStore = shop
+                                })
                                 DropdownMenuItem({ Text("Remove ${shop.name}", style = Theme.body, color = Theme.destructive) }, { open = false; doomedStore = shop })
                             }
                         }
@@ -162,16 +171,16 @@ fun GroceryStoreView() {
             }
             Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { StarTip("kitchen.store-chips") }
             ListRow(onClick = { nav.push(Route.AisleOrder) }) {
-                ThemeIconRow("Aisle order", Icons.Outlined.FormatListNumbered, "${aisles.size} aisles")
+                ThemeIconRow(Copy.text("ui.aisle.order"), Icons.Outlined.FormatListNumbered, "${aisles.size} aisles")
             }
-            ListHeader("Store & aisle for each item")
+            ListHeader(Copy.text("ui.store.aisle.for.each.item"))
             Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 Segmented(listOf(PlacementTab.Unset to "Not set · ${unset.size}", PlacementTab.All to "All items · ${items.size}"), tab) { tab = it }
             }
             Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { StarTip("kitchen.store-per-item") }
             if (groups.isEmpty()) {
                 Text(
-                    if (tab == PlacementTab.Unset) "Every item has a store." else "Items show up here once they're on a grocery list or in your pantry.",
+                    if (tab == PlacementTab.Unset) Copy.text("ui.every.item.has.a.store") else Copy.text("ui.items.show.up.here.once"),
                     style = Theme.body, color = Theme.muted, modifier = Modifier.padding(20.dp),
                 )
             }
@@ -185,7 +194,7 @@ fun GroceryStoreView() {
     }
 
     if (addingStore) {
-        TextFieldAlert("Add a store", newStore, { newStore = it }, "Store name", "Add", onConfirm = {
+        TextFieldAlert(Copy.text("ui.add.a.store"), newStore, { newStore = it }, Copy.text("ui.store.name"), "Add", onConfirm = {
             val name = newStore.trim()
             newStore = ""
             if (name.isNotEmpty()) {
@@ -198,8 +207,25 @@ fun GroceryStoreView() {
             }
         }, onDismiss = { addingStore = false; newStore = "" })
     }
+    renamingStore?.let { shop ->
+        TextFieldAlert("Rename ${shop.name}", renamedTo, { renamedTo = it }, Copy.text("ui.store.name"), "Save", onConfirm = {
+            val name = renamedTo.trim()
+            // Keep the id so assignments survive; only the name people see changes.
+            if (name.isNotEmpty() && name != shop.name) {
+                scope.launch { saveStores(stores.map { if (it.id == shop.id) it.copy(name = name) else it }) }
+            }
+            renamingStore = null
+        }, onDismiss = { renamingStore = null })
+    }
     doomedStore?.let { shop ->
-        ConfirmDialog("Remove ${shop.name}?", "Remove", message = "You can add it back anytime.", onConfirm = {
+        // Say how many items lose their store, so Remove is never a surprise.
+        val n = items.count { it.store == shop.id }
+        val message = when {
+            n == 0 -> Copy.text("ui.no.items.are.assigned.to")
+            n == 1 -> "1 item moves to Any store. You can add it back anytime."
+            else -> "$n items move to Any store. You can add it back anytime."
+        }
+        ConfirmDialog("Remove ${shop.name}?", "Remove", message = message, onConfirm = {
             scope.launch { saveStores(stores.filter { it.id != shop.id }) }
         }, onDismiss = { doomedStore = null })
     }
@@ -213,7 +239,7 @@ private fun PlacementRow(item: ItemPlacement, stores: List<ShopStore>, aisles: L
     val pickers: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MenuChip(storeName, unset = item.store.isEmpty(), label = "Store for ${item.name}: $storeName",
-                options = listOf("" to "Not set") + stores.map { it.id to it.name }) { onChange(it, null) }
+                options = listOf("" to Copy.text("ui.not.set")) + stores.map { it.id to it.name }) { onChange(it, null) }
             MenuChip(aisleName, unset = false, label = "Aisle for ${item.name}: $aisleName", options = aisles.map { it.id to it.name }) { onChange(null, it) }
         }
     }
@@ -308,11 +334,11 @@ fun AisleOrderView() {
     }
 
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
-        NavBar("Aisle order")
+        NavBar(Copy.text("ui.aisle.order"))
         ThemeList({ load() }) {
             error?.let { Box(Modifier.padding(16.dp)) { ErrorBanner(it) } }
             if (savedAisles == null) LinkButton("Try loading aisles again") { scope.launch { load() } }
-            ListHeader("Walk-the-store order")
+            ListHeader(Copy.text("ui.walkthestore.order"))
             for (aisle in aisles) key(aisle.id) {
                 val isDragged = dragging == aisle.id
                 Box(
@@ -362,12 +388,12 @@ fun AisleOrderView() {
                     }
                 }
             }
-            ThemeAddRow("Add aisle", enabled = savedAisles != null) { addingAisle = true }
+            ThemeAddRow(Copy.text("ui.add.aisle"), enabled = savedAisles != null) { addingAisle = true }
             Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { StarTip("kitchen.aisle-order") }
         }
     }
     if (addingAisle) {
-        TextFieldAlert("Add an aisle", newAisle, { newAisle = it }, "Aisle name", "Add", onConfirm = {
+        TextFieldAlert(Copy.text("ui.add.an.aisle"), newAisle, { newAisle = it }, Copy.text("ui.aisle.name"), "Add", onConfirm = {
             val name = newAisle.trim()
             newAisle = ""
             if (name.isNotEmpty()) {

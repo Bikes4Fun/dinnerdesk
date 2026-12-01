@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { Copy } from "../Copy.js";
+import { go } from "../nav.js";
 
 function friendlyError(e) {
-  return (e && e.body && e.body.message) || (e && e.message) || "Something went wrong.";
+  return (e && e.body && e.body.message) || (e && e.message) || Copy.text("ui.something.went.wrong");
 }
 
 export function AcceptInvite({ token, onAuthed }) {
@@ -14,6 +16,7 @@ export function AcceptInvite({ token, onAuthed }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
     api.auth.status().then((s) => setSignedIn(s.authenticated)).catch(() => {});
@@ -26,10 +29,10 @@ export function AcceptInvite({ token, onAuthed }) {
     setBusy(true);
     try {
       if (signedIn || existing) {
-        if (!confirm("Join this household? Your current solo kitchen will be removed; shared kitchens remain for their members.")) return;
+        if (!confirm(`Join this household? Your current solo kitchen will be removed; shared kitchens remain for their members.\n\n${Copy.text("privacy.join.note")}`)) return;
         if (signedIn) await api.joinHousehold(token);
         else await api.acceptInvite({ token, email, password, existing: true });
-      } else await api.acceptInvite({ token, email, password });
+      } else await api.acceptInvite({ token, email, password, agreed_privacy: agreed });
       const me = await api.auth.me();
       onAuthed(me);
     } catch (e) {
@@ -43,7 +46,7 @@ export function AcceptInvite({ token, onAuthed }) {
     <div className="app is-auth">
       <section className="screen auth-screen">
         <div className="scroll pad auth-pad">
-          <div className="brand auth-brand">Dinnerdesk</div>
+          <div className="brand auth-brand">{Copy.text("app.name")}</div>
 
           {previewErr ? (
             <p className="banner err">{previewErr}</p>
@@ -52,6 +55,7 @@ export function AcceptInvite({ token, onAuthed }) {
           ) : (
             <>
               <h1 className="auth-title">Join {preview.household_name}</h1>
+              <p className="privacy-note">{Copy.text("privacy.join.note")}</p>
               {err ? <p className="banner err">{err}</p> : null}
               <form onSubmit={submit}>
                 {!signedIn && <>
@@ -70,7 +74,7 @@ export function AcceptInvite({ token, onAuthed }) {
                   autoComplete="username"
                 />
                 {email.trim() && !email.includes("@") && (
-                  <p className="banner warn">No email means no password reset. If you forget your password, this account can't be recovered.</p>
+                  <p className="banner warn">{Copy.text("ui.no.email.means.no.password")}</p>
                 )}
                 <label className="block-label" htmlFor="password">
                   {existing ? "Password" : "Choose a password"}
@@ -85,15 +89,26 @@ export function AcceptInvite({ token, onAuthed }) {
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete={existing ? "current-password" : "new-password"}
                 />
-                <p className="help">At least 8 characters.</p>
+                <p className="help">{Copy.text("ui.at.least.8.characters")}</p>
                 </>}
-                <button type="submit" className="btn-primary block" disabled={busy}>
+                {!signedIn && !existing && (
+                  <>
+                    <label className="agree-check">
+                      <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                      <span>{Copy.text("privacy.signup.checkbox")}</span>
+                    </label>
+                    <button type="button" className="text-link" onClick={() => go("/privacy")}>
+                      {Copy.text("privacy.agree.read")}
+                    </button>
+                  </>
+                )}
+                <button type="submit" className="btn-primary block" disabled={busy || (!signedIn && !existing && !agreed)}>
                   {busy ? "Joining…" : `Join ${preview.household_name}`}
                 </button>
               </form>
               {!signedIn && (
                 <button type="button" className="text-link" onClick={() => { setExisting(!existing); setErr(""); }}>
-                  {existing ? "New to Dinnerdesk? Create an account" : "Already have an account? Sign in to join"}
+                  {existing ? "New to Dinner Desk? Create an account" : "Already have an account? Sign in to join"}
                 </button>
               )}
             </>

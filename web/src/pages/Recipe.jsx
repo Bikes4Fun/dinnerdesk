@@ -1,5 +1,6 @@
 import FoodPhoto from "../FoodPhoto.jsx";
 import { RecipeGallery } from "../RecipeGallery.jsx";
+import { ReviewedBadge } from "../ReviewedBadge.jsx";
 import { scaleAmount } from "../quantity.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -25,23 +26,14 @@ import { StepText, amountLines } from "../stepText.jsx";
 // Far-future feature: inline recipe timers are disabled.
 // import { StepTimers } from "../StepTimers.jsx";
 import { Tip } from "../Tip.jsx";
+import { REPORT_REASONS } from "../reportOptions.js";
+import { Copy } from "../Copy.js";
 
 function ingLines(recipe) {
   return (recipe.ingredients || [])
     .map((ing) => `${ing.quantity ? `${ing.quantity} ` : ""}${ing.name}`)
     .join("\n");
 }
-
-// Why a cook reports a recipe. Ids match app/models.py RECIPE_REPORT_REASONS.
-const REPORT_REASONS = [
-  ["ingredients", "Ingredients are wrong or missing"],
-  ["steps", "Steps are wrong or confusing"],
-  ["diet", "Shows up despite my diet or allergies"],
-  ["photo", "Photo doesn't match"],
-  ["duplicate", "Duplicate of another recipe"],
-  ["turned_out", "Didn't turn out well"],
-  ["other", "Something else"],
-];
 
 /** The site a kitchen recipe came from, for its credit link; only http(s) links count. */
 function sourceHost(url) {
@@ -72,6 +64,7 @@ export function Recipe({ id }) {
   const [tags, setTags] = useState("");
   const [photoData, setPhotoData] = useState(null);
   const [photoLoading, setPhotoLoading] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
   const [name, setName] = useState("");
   const [servings, setServings] = useState(4);
   const [minutes, setMinutes] = useState("");
@@ -179,15 +172,24 @@ export function Recipe({ id }) {
     return () => document.removeEventListener("mousedown", onDoc);
   }, [showMore]);
 
+  function resetDraft(value = recipe) {
+    setPhotoData(null);
+    setTags((value.tags || []).join(", "));
+    setName(value.name);
+    setServings(value.servings);
+    setMinutes(value.cooking_minutes == null ? "" : String(value.cooking_minutes));
+    setIngs(ingLines(value));
+    setSteps(stepsFromRecipe(value.instructions));
+    setSaveNotice("");
+  }
+
+  useEffect(() => {
+    if (recipe && admin) resetDraft(recipe);
+  }, [recipe?.id, admin]);
+
   function startEdit() {
     if (!canEdit) return;
-    setPhotoData(null);
-    setTags((recipe.tags || []).join(", "));
-    setName(recipe.name);
-    setServings(recipe.servings);
-    setMinutes(recipe.cooking_minutes == null ? "" : String(recipe.cooking_minutes));
-    setIngs(ingLines(recipe));
-    setSteps(stepsFromRecipe(recipe.instructions));
+    resetDraft();
     setEditing(true);
     setShowMore(false);
     setErr("");
@@ -230,11 +232,15 @@ export function Recipe({ id }) {
 
   async function saveEdit(e) {
     e.preventDefault();
+    setErr("");
+    setSaveNotice("");
     setBusy(true);
     try {
       const next = await api.patchRecipe(recipe.id, { in_place: true, ...editPayload() });
       setRecipe(next);
+      resetDraft(next);
       setEditing(false);
+      setSaveNotice("Changes saved.");
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -286,7 +292,7 @@ export function Recipe({ id }) {
   async function toggleRetired() {
     setShowMore(false);
     const on = !recipe.retired;
-    if (on && !window.confirm(`Remove “${recipe.name}” from the app? No one will see it in recipes or suggestions. Plans that already use it keep it, and you can bring it back any time.`)) return;
+    if (on && !window.confirm(`Hide “${recipe.name}” from everyone’s recipe lists and suggestions? Existing plans keep it. You can show it again from Recipes to edit.`)) return;
     setBusy(true);
     try {
       setRecipe(await api.retireRecipe(recipe.id, on));
@@ -295,6 +301,14 @@ export function Recipe({ id }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function updateWorkflow(changes) {
+    setBusy(true);
+    setErr("");
+    try { setRecipe(await api.recipeWorkflow(recipe.id, changes)); }
+    catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
   }
 
   async function toggleCookPrep(i) {
@@ -323,7 +337,7 @@ export function Recipe({ id }) {
       ];
       await api.putSlots(plan.id, slots);
       await week?.load?.();
-      week?.toast?.(removing ? "Removed from this plan" : "Added to this plan");
+      week?.toast?.(removing ? Copy.text("ui.removed.from.this.plan") : Copy.text("ui.added.to.this.plan"));
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -362,7 +376,7 @@ export function Recipe({ id }) {
             type="button"
             className="meal-servings-btn"
             disabled={mealServings <= 1}
-            aria-label="Fewer servings"
+            aria-label={Copy.text("ui.fewer.servings")}
             onClick={() => bumpServings(-1)}
           >
             −
@@ -372,7 +386,7 @@ export function Recipe({ id }) {
             type="button"
             className="meal-servings-btn"
             disabled={mealServings >= 50}
-            aria-label="More servings"
+            aria-label={Copy.text("ui.more.servings")}
             onClick={() => bumpServings(1)}
           >
             +
@@ -389,10 +403,10 @@ export function Recipe({ id }) {
     return (
       <>
         {headed ? <h3>Cook</h3> : null}
-        {recipe.instructions_source === "dinnerdesk" && recipe.instructions_copied_from_third_party === false && <p className="muted">Instructions customized by Dinnerdesk</p>}
+        {recipe.instructions_source === "dinnerdesk" && recipe.instructions_copied_from_third_party === false && <p className="muted">{Copy.text("ui.instructions.customized.by.dinner.desk")}</p>}
         {sourceHost(recipe.source_url) && !recipe.catalog && (
           <p className="muted">
-            {recipe.instructions_source === "import" ? "Steps from " : "Original recipe: "}
+            {recipe.instructions_source === "import" ? Copy.text("ui.steps.from") : "Original recipe: "}
             <a href={recipe.source_url} target="_blank" rel="noopener noreferrer">{sourceHost(recipe.source_url)}</a>
           </p>
         )}
@@ -438,7 +452,7 @@ export function Recipe({ id }) {
             <button
               type="button"
               className={`heart-btn${recipe.favorited ? " is-on" : ""}`}
-              aria-label={recipe.favorited ? "Remove from your favorites" : "Save to your favorites"}
+              aria-label={recipe.favorited ? Copy.text("ui.remove.from.your.favorites") : Copy.text("ui.save.to.your.favorites")}
               onClick={() => {
                 api.favorite(recipe.id, !recipe.favorited).then(setRecipe).catch((e) => setErr(e.message));
               }}
@@ -469,7 +483,7 @@ export function Recipe({ id }) {
                         .catch((e) => setErr(e.message));
                     }}
                   >
-                    {recipe.to_try ? "Remove from To try" : "To try"}
+                    {recipe.to_try ? Copy.text("ui.remove.from.to.try") : Copy.text("ui.to.try.2")}
                   </button>
                   <button
                     type="button"
@@ -482,16 +496,16 @@ export function Recipe({ id }) {
                         .catch((e) => setErr(e.message));
                     }}
                   >
-                    {recipe.hidden ? "Unhide recipe" : "Hide Recipe"}
+                    {recipe.hidden ? Copy.text("ui.unhide.recipe") : "Hide Recipe"}
                   </button>
-                  {!recipe.catalog ? (
+                  {!admin && !recipe.catalog ? (
                     <button type="button" role="menuitem" onClick={deleteOwn} disabled={busy}>
                       Delete recipe
                     </button>
                   ) : null}
                   {admin && recipe.catalog ? (
                     <button type="button" role="menuitem" onClick={toggleRetired} disabled={busy}>
-                      {recipe.retired ? "Bring back to the app" : "Remove from app"}
+                      {recipe.retired ? "Show to everyone" : "Hide from everyone"}
                     </button>
                   ) : null}
                   {admin && recipe.catalog && recipe.edited ? (
@@ -505,6 +519,19 @@ export function Recipe({ id }) {
           </div>
         )}
       </header>
+      {!editing && <ReviewedBadge reviewed={recipe.reviewed} detail />}
+      {!editing && admin && (
+        <label className="recipe-review-control">
+          <input type="checkbox" checked={Boolean(recipe.reviewed)} disabled={busy}
+            onChange={async (e) => {
+              const on = e.target.checked;
+              setBusy(true);
+              try { setRecipe(await api.reviewRecipe(recipe.id, on)); }
+              catch (e) { setErr(e.message); }
+              finally { setBusy(false); }
+            }} /> Kitchen-tested
+        </label>
+      )}
       {!editing && (
         <div className="tabs">
           {["overview", "cook"].map((t) => (
@@ -512,7 +539,7 @@ export function Recipe({ id }) {
               {t[0].toUpperCase() + t.slice(1)}
             </button>
           ))}
-          {canEdit && (
+          {canEdit && !admin && (
             <button type="button" className="tab-btn" onClick={startEdit}>
               Edit
             </button>
@@ -558,18 +585,41 @@ export function Recipe({ id }) {
         )}
         <div className="scroll pad recipe-body">
           {err && <p className="banner err">{err}</p>}
+          {saveNotice && <p className="banner ok" role="status">{saveNotice}</p>}
           {recipe.retired && (
             <p className="banner" role="status">
               Removed from the app. Only plans that already use it can open it.
             </p>
           )}
-          {editing && canEdit ? (
+              {admin && (
+                <fieldset className="recipe-admin-actions" disabled={busy || photoLoading}>
+                  <legend>Recipe management</legend>
+                  <button type="button" onClick={() => updateWorkflow({ to_edit: !recipe.to_edit })}>
+                    {recipe.to_edit ? "Remove To edit tag" : "Tag as To edit"}
+                  </button>
+                  {recipe.catalog && <button type="button" onClick={toggleRetired}>
+                    {recipe.retired ? "Show to everyone" : "Hide from everyone"}
+                  </button>}
+                  <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>
+                    {recipe.delete_requested ? "Cancel deletion request" : "Delete — send for review"}
+                  </button>
+                  <p className="help">Deletion requests go to review; nothing is deleted. Hidden recipes stay in existing plans.</p>
+                  <button type="button" onClick={() => go("/settings/recipe-flags")}>Open Recipes to edit</button>
+                </fieldset>
+              )}
+          {admin && !editing && tab === "overview" && (
+            <RecipeGallery recipe={recipe} canEdit={canEdit} onChange={setRecipe} />
+          )}
+          {(editing || (admin && tab === "overview")) && canEdit ? (
             <form id="recipe-edit" onSubmit={saveEdit}>
+              <fieldset className="recipe-edit-fields" disabled={busy || photoLoading}>
+              {editing && <>
               <label className="block-label" htmlFor="recipe-photo">Primary photo</label>
               <FoodPhoto path={recipe.photo_path} hideUnavailable />
               <input id="recipe-photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photoLoading} onChange={selectPhoto} />
               <p className="help">Choose your own JPEG, PNG, or WebP photo under 5 MB. {recipe.catalog ? "Save updates the catalog photo for everyone. Save as copy uses it only on the new recipe." : "The photo is saved with this recipe."}</p>
               {photoData && <img src={photoData} alt="New recipe photo preview" style={{ width: "100%", maxWidth: 320, aspectRatio: "1", objectFit: "cover" }} />}
+              </>}
               <label className="block-label" htmlFor="recipe-tags">Tags</label>
               <input id="recipe-tags" className="field" value={tags} onChange={(e) => setTags(e.target.value)} disabled={busy} placeholder="low carb pasta, quick dinner" />
               <p className="help">Separate tags with commas. {recipe.catalog ? "Save updates these tags for everyone. Save as copy changes only the new recipe." : "Tags apply to this kitchen recipe."}</p>
@@ -591,6 +641,12 @@ export function Recipe({ id }) {
                     : "Save updates this kitchen recipe."
                 }
               />
+              {admin && !editing && <div className="recipe-inline-actions">
+                <button type="submit" className="btn-primary" disabled={busy || photoLoading}>{busy ? "Saving..." : "Save changes"}</button>
+                <button type="button" className="btn-secondary" disabled={busy || photoLoading} onClick={() => resetDraft()}>Discard changes</button>
+                {recipe.catalog && <button type="button" className="btn-secondary" disabled={busy || photoLoading} onClick={saveCopy}>Save as copy</button>}
+              </div>}
+              </fieldset>
             </form>
           ) : (
             <>
@@ -611,7 +667,14 @@ export function Recipe({ id }) {
                       </li>
                     ))}
                   </ul>
-{admin && (<>
+
+                  </>}
+                </>
+              )}
+              {tab === "cook" && !both && <CookBlock />}
+            </>
+          )}
+{admin && !editing && tab === "overview" && (<>
                   <label className="block-label" htmlFor="dev-notes">
                     Dev notes
                   </label>
@@ -629,16 +692,10 @@ export function Recipe({ id }) {
                     }}
                   />
                   </>)}
-                  </>}
-                </>
-              )}
-              {tab === "cook" && !both && <CookBlock />}
-            </>
-          )}
           {recipe.catalog && !editing && (reportedId === recipe.id
             ? <p className="muted recipe-report-done" role="status">Thanks. We'll take a look at this recipe.</p>
             : report === null
-              ? <button type="button" className="text-link recipe-report" onClick={() => setReport({ reason: "", note: "" })}>Report a problem with this recipe</button>
+              ? <button type="button" className="text-link recipe-report" onClick={() => setReport({ reason: "", note: "" })}>{Copy.text("ui.report.a.problem.with.this.2")}</button>
               : <form className="recipe-report-form" onSubmit={(e) => {
                   e.preventDefault();
                   if (!report.reason) return;
@@ -658,12 +715,12 @@ export function Recipe({ id }) {
                       </label>
                     ))}
                   </fieldset>
-                  <label htmlFor="recipe-report-note">Anything to add? (optional)</label>
+                  <label htmlFor="recipe-report-note">{Copy.text("ui.anything.to.add.optional")}</label>
                   <textarea id="recipe-report-note" className="field" rows={3} maxLength={1000} value={report.note}
                     placeholder="e.g. Step 4 says to add the cream but it's not in the ingredients"
                     onChange={(e) => setReport({ ...report, note: e.target.value })} />
                   <div className="recipe-report-actions">
-                    <button type="submit" className="btn-primary" disabled={busy || !report.reason}>Send report</button>
+                    <button type="submit" className="btn-primary" disabled={busy || !report.reason}>{Copy.text("ui.send.report")}</button>
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => setReport(null)}>Cancel</button>
                   </div>
                 </form>)}
@@ -683,7 +740,7 @@ export function Recipe({ id }) {
           </>
         ) : (
           <button type="button" className="btn-primary block" disabled={busy || photoLoading} onClick={addToWeek}>
-            {busy ? "Updating…" : added ? "Remove from this plan" : "Add to this plan"}
+            {busy ? "Updating…" : added ? Copy.text("ui.remove.from.this.plan") : Copy.text("ui.add.to.this.plan")}
           </button>
         )}
       </footer>

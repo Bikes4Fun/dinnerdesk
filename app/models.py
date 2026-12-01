@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+from app.domain.report_options import ReportCatalog
 
 
 class RecipeCreate(BaseModel):
@@ -44,6 +45,12 @@ class RecipePatch(BaseModel):
 
 class RecipePhotoAdd(BaseModel):
     photo_data: str = Field(min_length=1, max_length=7_000_000)
+
+
+class RecipeWorkflowPut(BaseModel):
+    model_config = {"extra": "forbid"}
+    to_edit: bool | None = None
+    delete_requested: bool | None = None
 
 
 class RecipePhotoPrimary(BaseModel):
@@ -88,6 +95,42 @@ class IngredientReviewAuditResolution(BaseModel):
 class HouseholdPut(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     prefs: dict | None = None
+
+
+class GroceryStorePreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+
+
+class GroceryAislePreference(GroceryStorePreference):
+    number: str = ""
+
+
+class GroceryPreferencesPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    groupByStore: StrictBool | None = None
+    showMeals: StrictBool | None = None
+    hideChecked: StrictBool | None = None
+    showAisleNums: StrictBool | None = None
+    showEmoji: StrictBool | None = None
+    stores: list[GroceryStorePreference] | None = None
+    aisles: list[GroceryAislePreference] | None = None
+    expected_revisions: dict[Literal["stores", "aisles"], str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_patch(self):
+        changes = self.model_fields_set - {"expected_revisions"}
+        if not changes or any(getattr(self, key) is None for key in changes):
+            raise ValueError("Provide one or more non-null grocery preferences")
+        lists = changes & {"stores", "aisles"}
+        if lists != self.expected_revisions.keys():
+            raise ValueError("Provide an expected revision for each list being changed")
+        for key in lists:
+            entries = getattr(self, key)
+            if len({entry.id for entry in entries}) != len(entries):
+                raise ValueError(f"Duplicate IDs in {key}")
+        return self
 
 
 class SlotIn(BaseModel):
@@ -186,23 +229,23 @@ class PrepStepFeedbackPut(BaseModel):
 
 
 # Why a prep item isn't worth doing ahead (#21). Logged with the 👎 for review.
-PREP_REASONS = ("day_of", "kept_badly", "too_small", "prep_differently", "not_prep")
+PREP_REASONS = ReportCatalog.ids("prep")
 
 
 class PrepTaskFeedbackPut(BaseModel):
     """👍/👎 on a whole prep item (every meal's step in it), with an optional reason and note for a 👎."""
     rating: int = Field(ge=-1, le=1)
-    reason: str = Field(default="", pattern="^(|day_of|kept_badly|too_small|prep_differently|not_prep)$")
+    reason: str = Field(default="", pattern="^(|" + "|".join(PREP_REASONS) + ")$")
     note: str = Field(default="", max_length=500)
 
 
 # Why a cook reports a recipe. Same ids in web/src/pages/Recipe.jsx and ios RecipeReportReason.
-RECIPE_REPORT_REASONS = ("ingredients", "steps", "diet", "photo", "duplicate", "turned_out", "other")
+RECIPE_REPORT_REASONS = ReportCatalog.ids("recipe")
 
 
 class RecipeReportCreate(BaseModel):
     """A cook reporting a problem with a recipe, with a reason and their own words."""
-    reason: str = Field(pattern="^(ingredients|steps|diet|photo|duplicate|turned_out|other)$")
+    reason: str = Field(pattern="^(" + "|".join(RECIPE_REPORT_REASONS) + ")$")
     note: str = Field(default="", max_length=1000)
 
 
@@ -229,13 +272,23 @@ class FeedbackStatusPut(BaseModel):
 
 
 # Why a grocery item is wrong. Same ids in web/src/pages/Grocery.jsx and ios IngredientReportReason.
-INGREDIENT_REPORT_REASONS = ("name", "aisle", "amount", "photo", "duplicate", "other")
+INGREDIENT_REPORT_REASONS = ReportCatalog.ids("ingredient")
 
 
 class IngredientReportCreate(BaseModel):
     """A cook reporting a problem with a grocery item, with a reason and their own words."""
     reason: str = Field(pattern="^(" + "|".join(INGREDIENT_REPORT_REASONS) + ")$")
     note: str = Field(default="", max_length=1000)
+
+
+class ClientErrorCreate(BaseModel):
+    """A crash the web app caught, with the trail of what led to it. No user text: nobody typed
+    this, the app sent it, so the person never has to describe or even see the failure."""
+    message: str = Field(default="", max_length=500)
+    stack: str = Field(default="", max_length=4000)
+    screen: str = Field(default="", max_length=200)
+    pages: list[str] = Field(default_factory=list, max_length=10)
+    errors: list[str] = Field(default_factory=list, max_length=10)
 
 
 class PlanReportCreate(BaseModel):

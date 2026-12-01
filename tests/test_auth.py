@@ -424,6 +424,14 @@ def test_forgot_password_reports_a_failed_send(tmp_path, monkeypatch):
     with _client(tmp_path) as client:
         client.post("/api/auth/signup", json={"email": "you@example.com", "password": "correct horse battery staple",
                                               "household_name": "Our house"})
+        # Unverified: same answer as an unknown address, and nothing is sent.
+        assert client.post("/api/auth/forgot-password", json={"email": "you@example.com"}).status_code == 200
+        with connect() as db:
+            db.execute(
+                "UPDATE users SET email_verified_at = ? WHERE email = ?",
+                ("2020-01-01T00:00:00+00:00", "you@example.com"),
+            )
+            db.commit()
         assert client.post("/api/auth/forgot-password", json={"email": "you@example.com"}).status_code == 503
         assert client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"}).status_code == 200
 
@@ -708,12 +716,26 @@ def test_admin_resets_taste_lab(tmp_path):
             db.execute("INSERT INTO taste_sessions (id, person_id, created_at, updated_at) VALUES (?, ?, ?, ?)", ("s1", pid, "t", "t"))
             db.execute("INSERT INTO taste_events (session_id, t, kind, body) VALUES (?, ?, 'snapshot', ?)",
                        ("s1", "t", json.dumps({"swipes": [{"recipe_id": "7", "liked": False}]})))
+            db.execute("INSERT INTO taste_sessions (id, person_id, created_at, updated_at) VALUES (?, ?, ?, ?)", ("s2", pid, "t", "t"))
+            db.execute("INSERT INTO taste_events (session_id, t, kind, body) VALUES (?, ?, 'snapshot', ?)",
+                       ("s2", "t", json.dumps({"swipes": [{"recipe_id": "7", "liked": True},
+                                                         {"recipe_id": "8", "liked": False}]})))
             db.commit()
-        assert '"taste_sessions": 1' in admin.get("/admin/users").text
+        page = admin.get("/admin/users").text
+        assert '"taste_sessions": 2, "taste_likes": 1, "taste_dislikes": 1' in page
+        url = f"/admin/users/{uid}/taste"
+        assert user.get(url).status_code == 403
+        assert admin.get(url).json()["ratings"] == [
+            {"recipe_id": "7", "name": None, "liked": True},
+            {"recipe_id": "8", "name": None, "liked": False},
+        ]
+        assert user.post(f"/admin/users/{uid}/reset-taste", json={}).status_code == 403
         assert admin.post(f"/admin/users/{uid}/reset-taste", json={}).status_code == 200
+        assert admin.get(url).json() == {"ratings": []}
+        assert '"taste_sessions": 0, "taste_likes": 0, "taste_dislikes": 0' in admin.get("/admin/users").text
         with connect() as db:
             assert not db.execute("SELECT 1 FROM taste_people WHERE account_id = ?", (str(uid),)).fetchone()
-            assert json.loads(db.execute("SELECT votes_json FROM anonymous_taste_history").fetchone()["votes_json"]) == {"7": "pass"}
+            assert json.loads(db.execute("SELECT votes_json FROM anonymous_taste_history").fetchone()["votes_json"]) == {"7": "like", "8": "pass"}
 
 
 def test_admin_emails_reset_and_confirm_links(tmp_path, monkeypatch):
@@ -725,6 +747,14 @@ def test_admin_emails_reset_and_confirm_links(tmp_path, monkeypatch):
     with _client(tmp_path) as admin, TestClient(create_app()) as user:
         _signup(admin, "admin@example.test")
         uid = _signup(user, "mailme@example.com")
+        refused = admin.post(f"/admin/users/{uid}/send-reset", json={})
+        assert refused.status_code == 400 and refused.json()["detail"] == "email_unverified"
+        with connect() as db:
+            db.execute(
+                "UPDATE users SET email_verified_at = ? WHERE id = ?",
+                ("2020-01-01T00:00:00+00:00", uid),
+            )
+            db.commit()
         assert admin.post(f"/admin/users/{uid}/send-reset", json={}).status_code == 200
         assert admin.post(f"/admin/users/{uid}/resend-confirmation", json={}).status_code == 200
         assert [(kind, to) for kind, to, _ in sent] == [("reset", "mailme@example.com"), ("verify", "mailme@example.com")]
@@ -849,3 +879,53 @@ def test_deleted_account_addresses_leave_the_admin_log(tmp_path):
         assert user.post("/api/auth/delete-account", json={"password": "userpassword"}).status_code == 200
         page = admin.get("/admin/users").text
         assert "renamed@example.com" not in page and "gone@example.com" not in page
+
+
+# Privacy agreements (app/privacy.py): a guest kitchen agrees once from the first-open screen; an
+# account agrees with the signup checkbox; a new version asks again.
+
+def test_guest_agrees_once_per_kitchen(tmp_path):
+    with _client(tmp_path) as guest, TestClient(create_app()) as other:
+        status = guest.get("/api/auth/status").json()
+        assert status["privacy_agreed"] is False
+        assert status["privacy_version"]
+        assert guest.post("/api/privacy/agree").status_code == 200
+        assert guest.post("/api/privacy/agree").status_code == 200  # a second tap is harmless
+        assert guest.get("/api/auth/status").json()["privacy_agreed"] is True
+        # Another guest kitchen hasn't agreed.
+        assert other.get("/api/auth/status").json()["privacy_agreed"] is False
+
+
+def test_signup_checkbox_records_agreement(tmp_path):
+    with _client(tmp_path) as client:
+        refused = client.post("/api/auth/signup", json={
+            "email": "no@example.com", "password": "guestguest", "agreed_privacy": False})
+        assert refused.status_code == 400
+        assert refused.json()["detail"] == "privacy_not_agreed"
+        assert client.post("/api/auth/signup", json={
+            "email": "yes@example.com", "password": "guestguest", "agreed_privacy": True}).status_code == 200
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is True
+
+
+def test_older_app_signup_without_checkbox_is_asked_on_next_open(tmp_path):
+    with _client(tmp_path) as client:
+        assert client.post("/api/auth/signup", json={
+            "email": "old@example.com", "password": "guestguest"}).status_code == 200
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is False
+        client.post("/api/privacy/agree")
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is True
+
+
+def test_guest_agreement_does_not_stand_in_for_the_account(tmp_path):
+    with _client(tmp_path) as client:
+        client.post("/api/privacy/agree")
+        client.post("/api/auth/signup", json={"email": "acct@example.com", "password": "guestguest"})
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is False
+
+
+def test_new_privacy_version_asks_again(tmp_path, monkeypatch):
+    from app import privacy
+    with _client(tmp_path) as client:
+        client.post("/api/privacy/agree")
+        monkeypatch.setattr(privacy, "PRIVACY_VERSION", "2099-01-01")
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is False

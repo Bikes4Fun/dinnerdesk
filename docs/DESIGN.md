@@ -110,6 +110,11 @@ Plan; not in Plan → ⋯) opens a
 - **Must:** swap any suggested meal from a picker with search. Choices respect the filters and
   exclude meals already on the proposal. Cancelling the picker changes nothing and records no
   dislike.
+- **Must:** the picker opens on the next 8 ranked meals, saved with the proposal when it was
+  ranked; Swap and a bigger plan take the next of those. None of them rank again; a search
+  looks through the household's pool.
+- **Must:** Taste Lab shows the same household pool as suggestions, so its diets, allergies,
+  avoids and hidden meals apply there in exactly the same way.
 - **Must:** **Fill in this plan** keeps meals already on the week, marked "Your selection",
   and they can't be swapped. Only the open slots are suggested. On iPhone it is in ⋯; on the
   website it is a link on the plan when that plan already has meals. The live plan stays until
@@ -258,6 +263,43 @@ entry listed for its archive id, so it can have several different photos. Entrie
 the recipe source is never assumed to be the photo source. Gallery paths and credits are
 included in household data exports.
 
+The Developer tested label is an overlay, never written onto the image. Exact duplicate
+gallery images (including copies with different filenames or embedded metadata) share one
+display entry and retain tested/AI/shared attribution. The primary path is kept; source
+files are unchanged. Deleting that gallery entry removes its duplicate references too,
+so the same photo cannot immediately return under another filename.
+
+Admins can independently mark a visible recipe Kitchen-tested on its detail page
+on web, iPhone and Android. A checked badge appears on recipe cards, rows and detail pages;
+Recipes search offers a Kitchen-tested filter that combines with other filters. Web admins can
+also toggle it directly on recipe thumbnails beside the plan and favorite controls.
+An admin-only To edit toggle sits beside Review and adds/removes the recipe from the
+existing editing queue. Its saved state is included only in admin recipe-list responses.
+This changes recipe approval only, without uploading or changing any photos. On web it also
+overlays the main photo and regular-user thumbnails, independently of whether a photo is
+Developer tested. Both overlays can appear together. Approval does not claim that the recipe
+was cooked. Photo credits and the
+Developer tested photo badge are unchanged. Only the admin review endpoint may change this
+status; ordinary recipe tags cannot award it. Copies start unreviewed. Catalog review changes
+are pulled into recipe files by sync and preserved across imports until the file agrees.
+
+Web admins manage recipes directly on the main recipe view: Tag as To edit, Hide from everyone
+(catalog recipes), and Delete — send for review. The last action only queues a request;
+it never deletes or automatically hides a recipe. Admin → Recipes to edit consolidates
+To edit, Hidden from everyone, Deletion review and existing Ingredient fixes. Each queue
+links back to the recipe; admins can clear edit tags, show hidden recipes again, or keep
+a recipe by cancelling its deletion request. Hidden catalog recipes leave browsing and
+suggestions but remain openable from existing plans. Workflow flags are admin-only,
+persist through catalog sync/import, and do not transfer to recipe copies. Private
+recipes in other households never appear in these queues.
+Admins also edit tags, name, servings, time, ingredients and steps directly in Overview,
+with inline Save changes, Discard changes and Save as copy controls. There is no separate
+admin Edit mode. The gallery and management controls remain available; failed saves keep
+the draft, and saved changes show a confirmation. Ordinary users retain their existing view.
+The step editor has a Remove button for each step. Removing a row also removes its amounts
+and Prep flag; remaining steps renumber automatically. Save persists the removal, while
+Discard changes restores the saved steps.
+
 
 Recipe detail add controls reflect membership in the current plan: already included recipes
 show "Remove from this plan". Successful adds/removals show a brief confirmation popup.
@@ -281,9 +323,9 @@ step, and that step's amounts. Kitchen-owned recipes save to their own row.
 ### 6. Grocery list
 
 Built from this plan's meals: one line per item, amounts combined, checked off in the store.
-Chips under the title filter by store (All, then each household store). Sections follow the
-aisle. Each line names the meals that use it. Share is in the header; **+** adds a custom
-line. The Grocery tab badge counts items still to buy.
+Chips under the title filter by store (All, No assigned store, then each household store).
+Sections follow the aisle. Each line names the meals that use it. Share is in the header; **+**
+adds a custom line. The Grocery tab badge counts items still to buy.
 
 ![Grocery list filtered to one store](images/grocery.png)
 
@@ -416,6 +458,8 @@ builds → shop → prep → cook.
 
 **Not built yet:** template dinners (pick format, protein, base, sauce → generate a recipe) and
 "make this a meal" (attach sides to any recipe). See #88 and #89.
+Template previews remain faded and labelled Coming soon; creation/menu/list controls are
+disabled, including old family links, until the template workflow is ready.
 
 ---
 
@@ -442,6 +486,14 @@ vegans. The strictest saved exclusive diet determines the available proteins; gl
 and dairy-free remain additive. Every client offers Any time, 20, 30 and 45 minutes. Legacy
 Asian/Seafood preferences are still expanded by the server, and saved custom allergies are
 retained even though poultry and red meat are no longer offered as allergy chips.
+
+Report reasons for recipes, grocery items and prep have a single definition in
+`shared/report-options.json`. `python scripts/sync_report_options.py` generates the server
+`ReportCatalog`, web `ReportCatalog`, and native typed reason enums. The request models
+derive validation from that vocabulary. Admin inbox recipe/grocery labels come from the
+same server catalog, and prep labels use it too. Missing-prep-step reports remain a separate
+action, not an extra downvote choice. Existing reason ids, optional prep reasons, note limits
+and admin authorization remain unchanged. Tests and `--check` reject drift.
 
 ### Stack
 
@@ -582,7 +634,7 @@ ingredient words remain readable at accessibility sizes.
 
 ### Recipe instruction attribution and suggestion review (Oct 9)
 
-Recipes with existing Dinnerdesk-authored rewrite provenance, show “Instructions customized by Dinnerdesk” above Cook steps on iPhone and web. The importer retains the original rewrite source. This editorial label does not indicate kitchen testing. Private recipe revisions and original backups stay outside Git; publishing them requires the explicit catalog import.
+Recipes with existing Dinnerdesk-authored rewrite provenance, show “Instructions customized by Dinner Desk” above Cook steps on iPhone and web. The importer retains the original rewrite source. This editorial label does not indicate kitchen testing. Private recipe revisions and original backups stay outside Git; publishing them requires the explicit catalog import.
 
 Suggestion review uses one navigation heading, photo-corner circular swap buttons with recipe-specific accessibility labels, and adjacent approve/suggest-another actions where space permits. All food photos use shared square components with center-cropped fill across iOS, web, and Taste Lab. Photo shape stays square at every meal count and text size. Very short screens, additional meals, and accessibility text can scroll. Clients derive the visible note directly from existing `instructions_source` and `instructions_copied_from_third_party` provenance; there is no additional customization flag in the catalog or API. Improve suggestions is below the actions. The current-plan explanation is retained as a hidden `plan.proposal-keeps-current` tip on web.
 

@@ -7,6 +7,7 @@ browser, and the page's Export button downloads them.
 import json
 from pathlib import Path
 
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException
@@ -17,6 +18,8 @@ from app.assets import catalog_dir
 from app.db.database import PgConnection, now
 from app.deps import AdminDep, DbDep
 from app.domain.recipe_photos import usable_photo
+from app.domain.report_options import ReportCatalog
+from app.domain.taste_rank import learn
 from app.routes import _app_versions
 from app.mailer import mail_ready, reset_link, send_reset_email, send_verify_email, verify_link
 
@@ -24,15 +27,8 @@ router = APIRouter()
 PAGES = Path(__file__).resolve().parent / "admin_pages"
 VOCABULARY = Path(__file__).resolve().parent / "domain" / "recipe_tag_vocabulary.json"
 
-# Same wording the app shows (web/src/pages/Prep.jsx PREP_REASONS).
-PREP_REASONS = {
-    "day_of": "Better done day-of",
-    "kept_badly": "Didn't keep well",
-    "too_small": "Too small to bother",
-    "prep_differently": "Prep it differently",
-    "not_prep": "Not a prep step",
-    "missing": "Missing prep step",
-}
+# Same vocabulary as client report models; missing-step reports are a separate action.
+PREP_REASONS = {**ReportCatalog.labels("prep"), "missing": "Missing prep step"}
 
 
 def _page(name: str, data: dict) -> HTMLResponse:
@@ -75,6 +71,31 @@ def _recipe_tags(db: PgConnection) -> dict:
     return {"recipes": recipes, "suggestions": suggestions, "vocabulary": vocabulary, "source": "live"}
 
 
+def _taste_activity(db: PgConnection, user_id: int | None = None) -> dict:
+    if not db.execute("SELECT to_regclass('taste_people') IS NOT NULL AS present").fetchone()["present"]:
+        return {}
+    account_filter = " AND u.id = ?" if user_id is not None else ""
+    params = (user_id,) if user_id is not None else ()
+    sessions = {
+        r["id"]: r["n"]
+        for r in db.execute(f"""SELECT u.id, COUNT(s.id) AS n FROM taste_people p
+            JOIN users u ON u.id::text = p.account_id
+            JOIN taste_sessions s ON s.person_id = p.id
+            WHERE TRUE{account_filter} GROUP BY u.id""", params)
+    }
+    snapshots = defaultdict(list)
+    for r in db.execute(f"""SELECT u.id, e.body FROM taste_events e
+        JOIN taste_sessions s ON s.id = e.session_id
+        JOIN taste_people p ON p.id = s.person_id
+        JOIN users u ON u.id::text = p.account_id
+        WHERE e.kind = 'snapshot'{account_filter} ORDER BY e.id""", params):
+        snapshot = json.loads(r["body"])
+        if isinstance(snapshot, dict):
+            snapshot["account_id"] = str(r["id"])
+            snapshots[r["id"]].append(snapshot)
+    return {uid: (count, learn(snapshots[uid], [])) for uid, count in sessions.items()}
+
+
 def _users(db: PgConnection, me) -> dict:
     sessions: dict[int, list] = {}
     # Expired sessions linger until their token is next used; they aren't signed in.
@@ -82,12 +103,12 @@ def _users(db: PgConnection, me) -> dict:
                         " ORDER BY created_at DESC", (now(),)):
         sessions.setdefault(r["user_id"], []).append({"id": auth.session_id(r["token"]), "created_at": r["created_at"],
                                                       "expires_at": r["expires_at"], "device": r["device"]})
-    taste: dict[str, int] = {}
-    if db.execute("SELECT to_regclass('taste_people') IS NOT NULL AS present").fetchone()["present"]:
-        for r in db.execute("""SELECT p.account_id, COUNT(s.id) AS n FROM taste_people p
-                               JOIN taste_sessions s ON s.person_id = p.id
-                               WHERE p.account_id IS NOT NULL GROUP BY p.account_id"""):
-            taste[r["account_id"]] = r["n"]
+    activity = {
+        uid: {"taste_sessions": count, "taste_likes": len(votes.liked) + len(votes.plan_liked),
+              "taste_dislikes": len(votes.passed)}
+        for uid, (count, votes) in _taste_activity(db).items()
+    }
+    empty_activity = {"taste_sessions": 0, "taste_likes": 0, "taste_dislikes": 0}
     users = [
         {"id": r["id"], "login": r["email"], "has_email": auth.has_email(r["email"]),
          "recovery_email": r["recovery_email"], "verified_at": r["email_verified_at"],
@@ -96,7 +117,7 @@ def _users(db: PgConnection, me) -> dict:
          # Accounts from before last seen was kept fall back to their newest sign-in.
          "last_seen": r["last_seen_at"] or max((x["created_at"] for x in sessions.get(r["id"], [])), default=None),
          "admin": auth.is_admin(r), "super": auth.is_admin_email(r["email"]), "sessions": sessions.get(r["id"], []),
-         "taste_sessions": taste.get(str(r["id"]), 0)}
+         **activity.get(r["id"], empty_activity)}
         for r in db.execute("""SELECT u.*, h.name AS household_name FROM users u
                                JOIN households h ON h.id = u.household_id ORDER BY u.id""")
     ]
@@ -119,6 +140,7 @@ USER_ERRORS = {
     "successor_required": "They own a household others are in. Make someone else its owner first.",
     "invalid_role": "Choose owner, admin or member.",
     "too_many": "Already sent 3 this hour. Try again later.",
+    "email_unverified": "Confirm their email before sending a password reset.",
     "super_admin": "The super admin is set by ADMIN_EMAIL on the server, not here.",
 }
 
@@ -155,6 +177,7 @@ INBOX_STATUSES = ("new", "planned", "done", "declined")
 # Each Inbox source: its table and how one item is found. Prep items are keyed household:recipe:step.
 INBOX_SOURCES = {
     "feedback": ("feedback", "id = ?"),
+    "crash": ("client_errors", "id = ?"),
     "recipe": ("recipe_reports", "id = ?"),
     "ingredient": ("ingredient_reports", "id = ?"),
     "plan": ("plan_reports", "id = ?"),
@@ -170,7 +193,8 @@ def _since(days: int) -> str:
 
 def _inbox_new(db: PgConnection) -> int:
     return db.execute(f"""SELECT
-        (SELECT COUNT(*) FROM feedback WHERE status = 'new') + (SELECT COUNT(*) FROM recipe_reports WHERE status = 'new') +
+        (SELECT COUNT(*) FROM feedback WHERE status = 'new') + (SELECT COUNT(*) FROM client_errors WHERE status = 'new') +
+        (SELECT COUNT(*) FROM recipe_reports WHERE status = 'new') +
         (SELECT COUNT(*) FROM plan_reports WHERE status = 'new') +
         (SELECT COUNT(*) FROM ingredient_reports WHERE status = 'new') +
         (SELECT COUNT(*) FROM prep_step_feedback WHERE status = 'new' AND {PREP_ISSUE}) AS n""").fetchone()["n"]
@@ -196,6 +220,22 @@ def _inbox(db: PgConnection) -> dict:
               "screenshots": [f"/api/dev/feedback/{r['id']}/screenshots/{i}"
                               for i in range(len(r["snapshot"].get("screenshots") or []))]}
              for r in feedback]
+    crashes = [{**dict(r), "snapshot": json.loads(r["snapshot_json"] or "{}")} for r in db.execute(
+        f"""SELECT c.*, h.name AS household_name, u.email, {_has_account_sql("c")} AS has_account
+            FROM client_errors c LEFT JOIN households h ON h.id = c.household_id
+            LEFT JOIN users u ON u.id = c.user_id""")]
+    items += [{"source": "crash", "id": r["id"], "kind": "crash", "status": r["status"],
+               "admin_note": r["admin_note"], "planned_issue": r["planned_issue"],
+               "created_at": r["created_at"], "last_seen_at": r["last_seen_at"], "seen": r["seen"],
+               "note": r["message"], "message": r["message"], "stack": r["snapshot"].get("stack", ""),
+               **who(r), "user_id": r["user_id"], "screen": r["screen"],
+               "version": r["snapshot"].get("app") or "unknown", "behind": "",
+               "user_agent": r["snapshot"].get("user_agent", ""),
+               "device": r["snapshot"].get("device") or auth.describe_device(
+                   r["snapshot"].get("user_agent", ""), r["snapshot"].get("app", "")),
+               "settings": r["snapshot"].get("settings"), "pages": r["snapshot"].get("pages", []),
+               "errors": r["snapshot"].get("errors", []), "screenshots": []}
+              for r in crashes]
     items += [{"source": "recipe", "id": r["id"], "kind": "recipe", "status": r["status"], "admin_note": r["admin_note"], "planned_issue": r["planned_issue"],
                "created_at": r["created_at"], "note": r["note"], **who(r), "reason": r["reason"],
                "recipe_id": r["recipe_id"], "recipe_name": r["recipe_name"],
@@ -259,7 +299,8 @@ def _inbox(db: PgConnection) -> dict:
                       COUNT(*) FILTER (WHERE rating > 0 AND reason <> 'missing') AS up, COUNT(*) FILTER (WHERE rating < 0) AS down
                FROM prep_step_feedback GROUP BY 1 ORDER BY 3 DESC, 2 DESC""")},
     }
-    return {"items": items, "overview": overview, "now": now()}
+    return {"items": items, "overview": overview, "now": now(),
+            "report_reasons": {kind: ReportCatalog.labels(kind) for kind in ("recipe", "ingredient")}}
 
 
 @router.get("/admin/inbox/count")
@@ -296,6 +337,25 @@ def inbox_update(source: str, item_id: str, body: dict, _admin=AdminDep, db: PgC
     db.execute(f"UPDATE {table} SET {sets} WHERE {where}", (*changes.values(), *key))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/admin/users/{user_id}/taste")
+def user_taste(user_id: int, _admin=AdminDep, db: PgConnection = DbDep):
+    if not db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
+        raise HTTPException(404, {"error": "not_found", "detail": "account"})
+    activity = _taste_activity(db, user_id).get(user_id)
+    ratings = []
+    if activity:
+        _, votes = activity
+        recipe_ids = sorted(votes.liked | votes.plan_liked | votes.passed)
+        names = {
+            str(r["id"]): r["name"] for r in db.execute(
+                "SELECT id, name FROM recipes WHERE id::text = ANY(?)", (recipe_ids,))
+        }
+        ratings = [{"recipe_id": rid, "name": names.get(rid), "liked": rid not in votes.passed}
+                   for rid in recipe_ids]
+        ratings.sort(key=lambda rating: (not rating["liked"], (rating["name"] or "").casefold()))
+    return JSONResponse({"ratings": ratings}, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/admin/users/{user_id}/{action}")

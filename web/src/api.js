@@ -1,4 +1,5 @@
 import { recordError, trail } from "./trail.js";
+import { Copy } from "./Copy.js";
 
 // Copies of recent answers, so screens still show something on a weak or no connection (like
 // the iPhone's ResponseCache). Only a fallback: the network is always tried first. Kept per
@@ -82,16 +83,16 @@ async function request(path, options = {}) {
     const detail = data && data.detail;
     const usable = typeof detail === "string" && !detail.trim().startsWith("<");
     const messages = {
-      401: "Please sign in again to continue.",
-      403: "You don't have access to this action.",
-      404: "This action is currently unavailable. Please try again later. If it keeps happening, contact Dinnerdesk support.",
-      405: "This action is currently unavailable. Please try again later. If it keeps happening, contact Dinnerdesk support.",
+      401: Copy.text("ui.please.sign.in.again.to"),
+      403: Copy.text("ui.you.dont.have.access.to"),
+      404: Copy.text("ui.this.action.is.currently.unavailable"),
+      405: Copy.text("ui.this.action.is.currently.unavailable"),
     };
     // A server error that explains itself (e.g. email is down) is shown as written.
     const explained = res.status >= 500 && data && typeof data.message === "string" ? data.message : "";
     const message = explained || messages[res.status] || (res.status >= 500
-      ? "The server couldn't complete this action. Please try again shortly."
-      : usable ? detail : "Couldn't complete this action. Please try again.");
+      ? Copy.text("ui.the.server.couldnt.complete.this")
+      : usable ? detail : Copy.text("ui.couldnt.complete.this.action.please"));
     recordError(`${options.method || "GET"} ${path.split("?")[0]} ${res.status}: ${message}`);
     const err = new Error(message);
     err.status = res.status;
@@ -129,6 +130,11 @@ export const api = {
     req("/api/feedback", { method: "POST", body: JSON.stringify({ kind, note, screen, screenshots, ...trail() }) }),
   feedbackList: () => req("/api/dev/feedback"),
   setFeedbackStatus: (id, status) => req(`/api/dev/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+  // A crash the app caught. Nobody typed it, so it must never raise an error of its own:
+  // a failed report would be a second crash on top of the screen already apologizing.
+  reportCrash: (body) =>
+    req("/api/client-errors", { method: "POST", body: JSON.stringify({ ...body, ...trail() }) })
+      .catch(() => ({ ok: false })),
   reportRecipe: (id, reason, note) => req(`/api/recipes/${id}/report`, { method: "POST", body: JSON.stringify({ reason, note }) }),
   reportGroceryLine: (id, reason, note) => req(`/api/grocery/lines/${id}/report`, { method: "POST", body: JSON.stringify({ reason, note }) }),
   reportPlan: (id, note) => req(`/api/plans/${id}/report`, { method: "POST", body: JSON.stringify({ note }) }),
@@ -192,6 +198,8 @@ export const api = {
     req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on }) }),
   favorite: (id, on) =>
     req(`/api/recipes/${id}/favorite`, { method: "PUT", body: JSON.stringify({ on }) }),
+  reviewRecipe: (id, on) =>
+    req(`/api/recipes/${id}/reviewed`, { method: "PUT", body: JSON.stringify({ on }) }),
   hideRecipe: (id, on) =>
     req(`/api/recipes/${id}/hidden`, { method: "PUT", body: JSON.stringify({ on }) }),
   tryLater: (id, on) =>
@@ -200,6 +208,8 @@ export const api = {
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
   flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  recipeWorkflow: (id, body) =>
+    req(`/api/recipes/${id}/workflow`, { method: "PUT", body: JSON.stringify(body) }),
   putIngredientReviewNotes: (groupId, notes) =>
     req(`/api/dev/ingredient-review/${groupId}/notes`, {
       method: "PUT",
@@ -221,6 +231,7 @@ export const api = {
       body: JSON.stringify({ resolution }),
     }),
   household: () => req("/api/household"),
+  agreeToPrivacy: () => req("/api/privacy/agree", { method: "POST" }),
   putHousehold: (body) => req("/api/household", { method: "PUT", body: JSON.stringify(body) }),
   templates: () => req("/api/templates"),
   auth: {

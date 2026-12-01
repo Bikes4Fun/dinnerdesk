@@ -1,4 +1,6 @@
+import { Copy } from "./Copy.js";
 import { api } from "./api.js";
+import { CrashNotice, ErrorBoundary } from "./ErrorBoundary.jsx";
 import { Icon } from "./icons.jsx";
 import { ADMIN_PAGES, go, inboxCount } from "./nav.js";
 import { About } from "./pages/About.jsx";
@@ -22,6 +24,7 @@ import { VerifyEmail } from "./pages/VerifyEmail.jsx";
 import { AccountSecurity, AdminHub, emailNudge, Filters, Newsletter, Settings, Social } from "./pages/Settings.jsx";
 import { TasteLab } from "./pages/TasteLab.jsx";
 import { Notice } from "./Notice.jsx";
+import { PrivacyAgreement } from "./PrivacyAgreement.jsx";
 import { Tour, WhatsNew } from "./Tour.jsx";
 import { useWeek } from "./week.jsx";
 import { PULL_DISTANCE, usePullToRefresh } from "./pullRefresh.js";
@@ -84,8 +87,6 @@ function isOn(page, key) {
       page === "filters" ||
       page === "social" ||
       page === "newsletter" ||
-      page === "account-security" ||
-      page === "feedback" ||
       page === "taste-lab"
     );
   }
@@ -205,7 +206,11 @@ export function App() {
   useEffect(() => {
     const fail = (event) => {
       if (event.reason?.name === "AbortError") return;
-      setFatalError(event.detail || event.reason?.message || event.error?.message || event.message || "Unexpected application error");
+      const message = event.detail || event.reason?.message || event.error?.message || event.message
+        || "Unexpected application error";
+      // Anything the boundary below didn't catch: a listener, a timer, a rejected promise.
+      api.reportCrash({ message, stack: String(event.error?.stack || event.reason?.stack || ""), screen: window.location.pathname });
+      setFatalError(message);
     };
     window.addEventListener("dinnerdesk-failure", fail);
     window.addEventListener("unhandledrejection", fail);
@@ -290,7 +295,9 @@ export function App() {
   if (page === "privacy") return <Privacy />;
   if (page === "support") return <Support />;
 
-  if (fatalError) return <main role="alert" className="screen pad"><h1>App stopped</h1><pre>{fatalError}</pre></main>;
+  // The message stays out of the markup on purpose: it means nothing to a cook, it can carry
+  // internals, and it travels in screenshots. The Inbox has it (#357).
+  if (fatalError) return <CrashNotice onRetry={() => setFatalError("")} />;
 
   if (authStatus === null) {
     return <div className="app is-auth" />;
@@ -343,11 +350,16 @@ export function App() {
     );
   }
 
+  // First open, or the privacy summary changed: agree before using the app. An older server
+  // that doesn't send privacy_agreed never blocks.
+  if (authStatus.privacy_agreed === false) {
+    return <PrivacyAgreement signedIn={authStatus.authenticated} onAgreed={refreshAuth} />;
+  }
 
   return (
     <div className={page === "taste-lab" && !tasteHome ? "app is-taste" : "app"}>
       <aside className="sidebar">
-        <div className="brand">Dinnerdesk</div>
+        <div className="brand">{Copy.text("app.name")}</div>
         <nav className="side-nav">
           <NavLink href="/" navKey="plan" label="Plan" icon="plan" page={page} count={mealCount} />
           <NavLink href="/recipes" navKey="recipes" label="Recipes" icon="recipes" page={page} />
@@ -355,6 +367,8 @@ export function App() {
           <NavLink href="/prep" navKey="prep" label="Prep" icon="prep" page={page} />
           <NavLink href="/kitchen" navKey="kitchen" label="My kitchen" icon="kitchen" page={page} />
           <div className="nav-divider" />
+          <NavLink href="/settings/account" navKey="account-security" label="Account & security" icon="settings" page={page} />
+          <NavLink href="/settings/feedback" navKey="feedback" label={Copy.text("ui.report.a.bug")} icon="flag" page={page} />
           <NavLink href="/settings" navKey="settings" label="Settings" icon="settings" page={page} />
           <NavLink href="/about" navKey="about" label="About" icon="about" page={page} />
           {admin && <AdminNav page={page} />}
@@ -363,12 +377,13 @@ export function App() {
       <div className="main" key={tabRootVersion}>
         {!authStatus.authenticated && !guestNoticeDismissed && <Notice onDismiss={() => setGuestNoticeDismissed(true)}>Using a guest kitchen. Clearing browser data can lose access. <a href="/login">Sign in or create an account</a> to protect your data.</Notice>}
         {emailNudge(authStatus) && !emailNoticeDismissed && page !== "account-security" && <Notice onDismiss={() => setEmailNoticeDismissed(true)}>
-          {authStatus.has_email || authStatus.recovery_email ? "Your email isn't verified yet." : "Your account has no email, so a forgotten password can't be reset."}{" "}
+          {authStatus.has_email || authStatus.recovery_email ? Copy.text("ui.your.email.isnt.verified.yet") : "Your account has no email, so a forgotten password can't be reset."}{" "}
           <a href="/settings/account" onClick={(e) => { e.preventDefault(); go("/settings/account"); }}>{authStatus.has_email || authStatus.recovery_email ? "Verify email" : "Add email"}</a>
         </Notice>}
         <WhatsNew />
+        <ErrorBoundary key={page}>
         {page === "plan" && <Plan />}
-        {page === "recipes" && <Recipes />}
+        {page === "recipes" && <Recipes admin={admin} />}
         {page === "recipe" && <Recipe id={route.id} />}
         {page === "new-recipe" && <NewRecipe />}
         {page === "grocery" && <Grocery />}
@@ -386,6 +401,7 @@ export function App() {
         {page === "filters" && <Filters />}
         {page === "social" && <Social />}
         {page === "newsletter" && <Newsletter />}
+        </ErrorBoundary>
       </div>
       <nav className="tabbar" aria-label="Primary">
         <NavLink href="/" navKey="plan" label="Plan" icon="plan" page={page} count={mealCount} />

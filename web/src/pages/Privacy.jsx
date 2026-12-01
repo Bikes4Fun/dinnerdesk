@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
+import { Copy } from "../Copy.js";
+import { PrivacySummary } from "../PrivacySummary.jsx";
 
 const CLEARABLE = [
-  ["taste_lab", "Taste Lab history", "Your likes and passes in Taste Lab. Your filters stay in Settings."],
-  ["meal_ratings", "Meal ratings", "Thumbs up or down on planned meals, for the whole household."],
-  ["prep_votes", "Prep votes", "Thumbs up or down on prep steps, and steps you added, for the whole household."],
+  ["taste_lab", Copy.text("ui.taste.lab.history"), Copy.text("ui.your.likes.and.passes.in")],
+  ["meal_ratings", Copy.text("privacy.short.keep.4"), Copy.text("ui.thumbs.up.or.down.on")],
+  ["prep_votes", Copy.text("ui.prep.votes"), Copy.text("ui.thumbs.up.or.down.on.2")],
 ];
 
 /** "Download my data", plus clearing parts of it (#101). */
@@ -53,7 +55,7 @@ function YourData() {
   };
 
   const deleteKitchen = () => {
-    if (!window.confirm("Delete this kitchen from our server? Plans, pantry, grocery lists, ratings and Taste Lab answers are removed. It can’t be undone.")) return;
+    if (!window.confirm(Copy.text("ui.delete.this.kitchen.from.our"))) return;
     run(async () => {
       await api.deleteGuestKitchen();
       window.location.assign("/");
@@ -62,21 +64,21 @@ function YourData() {
 
   return (
     <>
-      <h2>Your data</h2>
+      <h2>{Copy.text("ui.your.data")}</h2>
       <p>
         Get a copy of everything we store for your household: plans, grocery lists, pantry, filters, ratings,
         prep votes, Taste Lab answers and the recipes you added. Passwords and sign-in tokens are never included.
       </p>
-      <p><button type="button" className="btn-secondary" disabled={busy} onClick={download}>Download my data</button></p>
+      <p><button type="button" className="btn-secondary" disabled={busy} onClick={download}>{Copy.text("ui.download.my.data")}</button></p>
       {partial && (
         <p className="banner err" role="alert">
           Taste Lab was unavailable, so this file is missing your Taste Lab answers.{" "}
-          <button type="button" className="text-link" disabled={busy} onClick={download}>Try again</button>
+          <button type="button" className="text-link" disabled={busy} onClick={download}>{Copy.text("ui.try.again")}</button>
         </p>
       )}
 
-      <h2>Clear part of your data</h2>
-      <p>Clear one kind of data and keep the rest of your kitchen and your account. Only the household creator or an admin can clear the household’s ratings and prep votes.</p>
+      <h2>{Copy.text("ui.clear.part.of.your.data")}</h2>
+      <p>{Copy.text("ui.clear.one.kind.of.data")}</p>
       {CLEARABLE.map(([kind, label, about]) => (
         <p key={kind}>
           <button type="button" className="btn-secondary danger" disabled={busy} onClick={() => clear(kind, label)}>Clear {label.toLowerCase()}</button>
@@ -85,7 +87,7 @@ function YourData() {
       ))}
       {signedIn === false && (
         <p>
-          <button type="button" className="btn-secondary danger" disabled={busy} onClick={deleteKitchen}>Delete this kitchen</button>
+          <button type="button" className="btn-secondary danger" disabled={busy} onClick={deleteKitchen}>{Copy.text("ui.delete.this.kitchen")}</button>
           <br /><span className="help">Removes this guest kitchen from our server, not just from this browser.</span>
         </p>
       )}
@@ -106,66 +108,21 @@ export function Privacy() {
         <h1>Privacy</h1>
       </header>
       <div className="scroll pad privacy">
-        <p>Dinnerdesk is a meal planner for a household. This is what we store, and what we do with it.</p>
+        <p>{Copy.text("privacy.intro")}</p>
+
+        <PrivacySummary />
 
         <YourData />
 
-        <h2>Account</h2>
-        <p>
-          If you create an account we store your email (or the username you chose instead, plus a recovery email if you add one), whether and when you confirmed your email, a hash of
-          your password (not the password), and your household name. A cookie named wp_session keeps you signed in for 30 days. You can sign out of this
-          device, or every device, from Account &amp; security.
-        </p>
-        <p>
-          Forgot-password emails are sent by Resend. We store a hash of the reset link, not the link. The link
-          works once, for one hour. We answer the same way whether or not that email or username has an account (or a recovery email). You can change
-          your email, swap it for a username, or add, change or remove a recovery email from Account &amp;
-          security; a new email only takes over once you
-          open the confirm link we send it.
-        </p>
-        <p>
-          Confirm-email emails are also sent by Resend. While a confirm link is open we store the address it was
-          sent to and a hash of the link, not the link. The link works once, for 24 hours.
-        </p>
-        <p>
-          If you subscribe to the email newsletter, we store that choice with your household and may email you
-          DinnerDesk Deals. Turn it off anytime at Settings → Email newsletter.
-        </p>
+        <h2 className="privacy-details">{Copy.text("privacy.details.title")}</h2>
 
-        <h2>Your kitchen</h2>
-        <p>
-          Plans, grocery lists, pantry, recipe edits, favorites, hides, to-try marks, filters, and store or aisle
-          choices are stored for your household in a database we host. Taste Lab stores the meals you like
-          or pass, plus diet, allergy, and dislike choices. When you are signed in, those answers are tied to your
-          account and used to suggest meals. Thumbs up or down on a planned meal, and on a prep step, are
-          stored for your household and used to choose future meal suggestions. Prep step votes are kept so we
-          can improve prep suggestions.
-        </p>
-        <p>
-          Someone you invite joins that same household and can see and change it. Invite links expire after 7
-          days. You can remove a member from Account &amp; security. Removing them ends their access.
-        </p>
-
-        <h2>Without an account</h2>
-        <p>
-          Guests use a private kitchen identified by a random device/browser cookie. All normal features work without an account. Reinstalling the app or clearing browser data can lose access to guest data. Create an account to protect it, or delete the kitchen from our server under Your data.
-        </p>
-
-        <h2>What we don’t collect</h2>
-        <p>
-          We don’t sell your data. We don’t take payment, location, or health data. Nutrition-tracker sync is not
-          built. We don’t run ads or analytics.
-        </p>
-        <p>
-          Recipe photos in the app are ones we have marked as ours to use. We don’t collect photos, reviews, or comments
-          from cooks yet.
-        </p>
-        <p>The website loads fonts from Google Fonts. That request goes to Google.</p>
-
-        <h2>Deleting data</h2>
-        <p>
-          Delete your account from Account & security after confirming your password. Your sign-ins, reset links and confirm links are removed. If other members remain, a household creator must transfer ownership before deleting their account. The last member’s deletion also removes their solo kitchen. The household creator or a designated household admin can separately delete a household: its kitchen and plans are removed, but members keep their accounts and receive empty solo households. Leaving or being removed from a household also preserves your account. Meal votes may be retained without account, household, browser, or session identifiers, grouped as individual history or household history. The same is true when you clear Taste Lab history or meal ratings.
-        </p>
+        <p>{Copy.text("privacy.policy.intro")}</p>
+        {Copy.steps("privacy.policy", Number(Copy.text("privacy.policy.count"))).map((section, i) => (
+          <div key={`policy-${i}`}>
+            <h2>{section.title}</h2>
+            {section.body.split("\n\n").map((paragraph, j) => <p key={j}>{paragraph}</p>)}
+          </div>
+        ))}
 
         <h2>Questions</h2>
         <p>
