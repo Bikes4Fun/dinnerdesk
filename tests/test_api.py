@@ -1665,7 +1665,47 @@ def test_photo_updates_require_admin(tmp_path, monkeypatch):
     monkeypatch.setenv('FOOD_DIR', str(tmp_path))
     with _client(tmp_path, admin=False) as client:
         assert client.patch('/api/recipes/1', json={'photo_data': _upload_photo_data()}).status_code == 403
+        assert client.put('/api/recipes/1/photos/credit', json={'path': 'food/soup.jpg', 'credit': 'Other'}).status_code == 403
     assert not list(tmp_path.iterdir())
+
+
+def test_admin_photo_credits_are_per_upload_and_survive_catalog_import(tmp_path, monkeypatch):
+    from app.db.catalog import upsert_catalog_recipe
+    from app.deps import optional_admin
+
+    monkeypatch.setenv('FOOD_DIR', str(tmp_path))
+    with _client(tmp_path) as client:
+        photos_url = '/api/recipes/1/photos'
+        first = client.post(photos_url, json={'photo_data': _upload_photo_data("red")}).json()['photos'][-1]
+        gallery = client.post(photos_url, json={'photo_data': _upload_photo_data("blue")}).json()['photos']
+        second = next(photo for photo in gallery if photo.get('uploaded') and photo['path'] != first['path'])
+        assert first['uploaded'] and second['uploaded']
+        credit_url = f'{photos_url}/credit'
+        assert client.put(credit_url, json={'path': 'food/soup.jpg', 'credit': 'Other'}).status_code == 400
+        assert client.put(credit_url, json={'path': first['path'], 'credit': 'Deanna, Dinnerdesk developer (AI-enhanced)'}).status_code == 200
+        assert client.put(credit_url, json={'path': second['path'], 'credit': '  Guest photographer  '}).status_code == 200
+        assert client.put(f'{photos_url}/primary', json={'path': second['path']}).status_code == 200
+
+        with connect() as db:
+            upsert_catalog_recipe(db, {'slug': 'soup', 'name': 'Soup', 'servings': 4, 'photo_path': 'food/soup.jpg',
+                                       'instructions_copied_from_third_party': False}, {})
+            db.commit()
+        admin = client.app.dependency_overrides.pop(optional_admin)
+        try:
+            photos = {p['path']: p for p in client.get('/api/recipes/1').json()['photos']}
+        finally:
+            client.app.dependency_overrides[optional_admin] = admin
+        assert photos[first['path']]['credit'] == 'Photo: Deanna, Dinnerdesk developer (AI-enhanced)'
+        assert photos[second['path']]['credit'] == 'Photo: Guest photographer'
+        assert photos[second['path']]['primary']
+        assert not photos[first['path']]['ai']
+
+        cleared = client.put(credit_url, json={'path': second['path'], 'credit': ''}).json()
+        assert cleared['photos'][0]['credit'] == 'Photo uploaded to Dinnerdesk'
+        assert client.request('DELETE', photos_url, json={'path': first['path']}).status_code == 200
+        with connect() as db:
+            flags = json.loads(db.execute("SELECT provenance_json FROM recipes WHERE id = 1").fetchone()["provenance_json"])
+        assert not flags.get('uploaded_photo_credits')
 
 
 def test_fill_plan_uses_edited_ingredients_and_excludes_kept_recipes(tmp_path, monkeypatch):
@@ -2558,7 +2598,9 @@ def test_recipe_gallery_keeps_original_and_selects_primary(tmp_path, monkeypatch
         assert selected.status_code == 200
         detail = client.get('/api/recipes/1').json()
         assert detail['photo_path'] == upload
-        assert detail['photos'][0] == {'path': upload, 'primary': True, 'ai': False, 'shared': False, 'tested': False, 'credit': 'Photo uploaded to Dinnerdesk', 'source_url': ''}
+        assert detail['photos'][0] == {'path': upload, 'primary': True, 'ai': False, 'shared': False,
+                                       'tested': False, 'credit': 'Photo uploaded to Dinnerdesk',
+                                       'source_url': '', 'uploaded': True}
         assert sum(p['primary'] for p in detail['photos']) == 1
         assert original in {p['path'] for p in detail['photos']}
         card = next(r for r in client.get('/api/recipes').json()['recipes'] if r['id'] == 1)
@@ -2674,7 +2716,8 @@ def test_catalog_sync_state_files_and_import(tmp_path, monkeypatch):
             state = client.get('/api/catalog-sync/state', headers=auth).json()
             soup = next(r for r in state['recipes'] if r['slug'] == 'soup')
             assert soup['admin_edited'] == {'content': True, 'tags': True, 'photo': False, 'retired': False,
-                                            'reviewed': False, 'to_edit': False, 'delete_requested': False}
+                                            'reviewed': False, 'to_edit': False, 'delete_requested': False,
+                                            'manual_coming_soon': False, 'cook_priority': False}
             assert soup['content']['name'] == 'Better soup' and soup['tags'] == ['tested']
             assert state['files']['data/recipe_photos.json'] == hashlib.sha256(
                 (data / 'recipe_photos.json').read_bytes()).hexdigest()
@@ -2793,6 +2836,90 @@ def test_admin_removes_a_recipe_from_the_app_and_brings_it_back(tmp_path):
         assert any(r["id"] == 1 for r in client.get("/api/recipes").json()["recipes"])
 
 
+def test_admin_can_edit_private_recipe_drafts_from_files_or_scratch(tmp_path, monkeypatch):
+    from shutil import copytree
+    from app.assets import catalog_dir
+    from app.deps import optional_admin, require_admin
+
+    catalog = tmp_path / "catalog"
+    copytree(catalog_dir(), catalog)
+    originals = catalog / "recipes" / "originals"
+    originals.mkdir(parents=True)
+    file = originals / "saved-soup.json"
+    source = {"name": "Saved soup", "instructions": ["Original wording."], "ingredients": ["1 onion"],
+              "instructions_copied_from_third_party": True}
+    file.write_text(json.dumps(source), encoding="utf-8")
+    monkeypatch.setenv("DINNERDESK_CATALOG_DIR", str(catalog))
+    url = "/api/admin/recipe-drafts"
+    with _client(tmp_path) as client:
+        assert client.put("/api/recipes/1/retired", json={"on": True}).status_code == 200
+        listing = client.get(url)
+        assert listing.headers["cache-control"] == "no-store"
+        rows = {r["name"]: r for r in listing.json()["drafts"]}
+        assert rows["Soup"]["recipe_id"] == 1
+        assert "Hidden from everyone" in rows["Soup"]["reasons"]
+        saved_file = f"{url}/{rows['Saved soup']['key']}"
+        assert rows["Saved soup"]["reasons"] == ["Needs rewrite", "Needs photo"]
+        draft = client.get(saved_file).json()
+        assert draft["instructions"][0]["text"] == "Original wording."
+        edited = {"revision": 0, "name": "My revised soup", "servings": 4, "ingredients": draft["ingredients"],
+                  "instructions": [{"text": "Cook the onion."}], "tags": [],
+                  "instructions_copied_from_third_party": False, "photo_data": _upload_photo_data()}
+        saved = client.put(saved_file, json=edited)
+        assert saved.status_code == 200
+        assert client.put(saved_file, json=edited).status_code == 409
+        updated = client.get(saved_file).json()
+        assert updated["name"] == "My revised soup" and updated["revision"] == 1
+        assert updated["photo_data"].startswith("data:image/jpeg;base64,")
+        updated_again = client.put(saved_file, json={**edited, "revision": 1, "tags": ["soup"], "photo_data": None})
+        assert updated_again.json()["revision"] == 2
+        assert client.get(saved_file).json()["photo_data"] == updated["photo_data"]
+        assert json.loads(file.read_text(encoding="utf-8")) == source
+
+        new = client.put(f"{url}/new", json={**edited, "name": "New dish", "photo_data": None})
+        assert new.status_code == 200
+        new_url = f"{url}/{new.json()['key']}"
+        assert client.get(new_url).json()["name"] == "New dish"
+        assert client.get("/api/recipes?q=My+revised+soup").json()["recipes"] == []
+        assert client.get("/api/recipes?q=New+dish").json()["recipes"] == []
+
+        client.app.dependency_overrides.pop(require_admin)
+        client.app.dependency_overrides.pop(optional_admin)
+        assert client.get(url).status_code == 403
+        assert client.get(saved_file).status_code == 403
+        assert client.put(new_url, json=edited).status_code == 403
+
+
+def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):
+    from app.deps import optional_admin
+
+    with _client(tmp_path) as client:
+        original = client.get("/api/recipes/1").json()
+        soon = client.put("/api/recipes/1/retired", json={"on": False, "coming_soon": True})
+        assert soon.status_code == 200
+        assert soon.json()["manual_coming_soon"] and not soon.json()["retired"]
+        assert client.get("/api/recipes/1").json()["instructions"] == original["instructions"]
+        queue = client.get("/api/dev/ingredient-review/flagged").json()["queues"]["coming_soon"]
+        assert [item["id"] for item in queue] == [1]
+
+        admin = client.app.dependency_overrides.pop(optional_admin)
+        try:
+            for query in ("", "?q=Soup"):
+                cards = client.get(f"/api/recipes{query}").json()["recipes"]
+                assert [card["coming_soon"] for card in cards if card["id"] == 1] == [True]
+            assert client.get("/api/recipes/1").status_code == 404
+        finally:
+            client.app.dependency_overrides[optional_admin] = admin
+
+        hidden = client.put("/api/recipes/1/retired", json={"on": True})
+        assert hidden.json()["retired"] and not hidden.json()["manual_coming_soon"]
+        assert not any(card["id"] == 1 for card in client.get("/api/recipes").json()["recipes"])
+        shown = client.put("/api/recipes/1/retired", json={"on": False})
+        assert not shown.json()["retired"]
+        cards = client.get("/api/recipes").json()["recipes"]
+        assert [card.get("coming_soon", False) for card in cards if card["id"] == 1] == [False]
+
+
 def test_admin_review_marker_persists_in_lists_and_copies_need_review(tmp_path):
     with _client(tmp_path) as client:
         assert client.get('/api/recipes/1').json()['reviewed'] is False
@@ -2849,11 +2976,12 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
     with _client(tmp_path) as client:
         endpoint = '/api/dev/ingredient-review/flagged'
         initial = client.get(endpoint).json()
-        assert initial['queues'] == {'to_edit': [], 'hidden': [], 'delete_requested': []}
+        assert initial['queues'] == {'to_edit': [], 'cook_priority': [], 'hidden': [], 'coming_soon': [], 'delete_requested': []}
         assert initial['reasons'][0]['recipes'][0]['recipe_id'] == 1
         plan = client.get('/api/plans/current').json()
         assert client.put(f"/api/plans/{plan['id']}/slots", json={'slots': [{'recipe_id': 1, 'servings': 4}]}).status_code == 200
         assert client.put('/api/recipes/1/workflow', json={'to_edit': True}).json()['to_edit'] is True
+        assert client.put('/api/recipes/1/workflow', json={'cook_priority': True}).json()['cook_priority'] is True
         cards = client.get('/api/recipes').json()['recipes']
         assert next(r for r in cards if r['id'] == 1)['to_edit'] is True
         pending = client.put('/api/recipes/1/workflow', json={'delete_requested': True}).json()
@@ -2862,13 +2990,14 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
         assert any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.put('/api/recipes/1/retired', json={'on': True}).status_code == 200
         queues = client.get(endpoint).json()['queues']
-        assert all([r['id'] for r in queues[key]] == [1] for key in queues)
+        assert all([r['id'] for r in queues[key]] == [1] for key in ('to_edit', 'cook_priority', 'hidden', 'delete_requested'))
+        assert queues['coming_soon'] == []
         assert not any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.get('/api/recipes/1').status_code == 200
         assert client.get('/api/plans/current').json()['slots'][0]['recipe_id'] == 1
         copied = client.patch('/api/recipes/1', json={'as_copy': True, 'name': 'Independent copy'}).json()
-        assert not copied['to_edit'] and not copied['delete_requested']
-        assert client.put('/api/recipes/1/workflow', json={'to_edit': False, 'delete_requested': False}).status_code == 200
+        assert not copied['to_edit'] and not copied['delete_requested'] and not copied['cook_priority']
+        assert client.put('/api/recipes/1/workflow', json={'to_edit': False, 'cook_priority': False, 'delete_requested': False}).status_code == 200
         assert client.put('/api/recipes/1/retired', json={'on': False}).status_code == 200
         assert all(not rows for rows in client.get(endpoint).json()['queues'].values())
         assert any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
@@ -2900,7 +3029,7 @@ def test_admin_recipe_workflow_enforces_permissions_and_household_privacy(tmp_pa
             client.app.dependency_overrides.update(overrides)
 
 
-@pytest.mark.parametrize('field', ['to_edit', 'delete_requested'])
+@pytest.mark.parametrize('field', ['to_edit', 'delete_requested', 'cook_priority'])
 def test_admin_workflow_survives_catalog_import_and_clears_synced_flags(tmp_path, field):
     from app.db.catalog import upsert_catalog_recipe
     from app.catalog_sync_routes import _recipe_state

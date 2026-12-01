@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Copy } from "../Copy.js";
+import { RecipeDrafts } from "./RecipeDrafts.jsx";
 
 const QUEUES = [
   ["to_edit", "To edit", "Remove To edit tag"],
+  ["cook_priority", "Cook priority", "Remove cook priority"],
   ["hidden", "Hidden from everyone", "Show to everyone"],
+  ["coming_soon", "Coming soon", "Show to everyone"],
   ["delete_requested", "Deletion review", "Keep recipe"],
 ];
 
@@ -20,7 +23,7 @@ export function RecipeFlags() {
     setBusy(true);
     setErr("");
     try {
-      if (queue === "hidden") await api.retireRecipe(recipe.id, false);
+      if (queue === "hidden" || queue === "coming_soon") await api.retireRecipe(recipe.id, false);
       else await api.recipeWorkflow(recipe.id, { [queue]: false });
       setData(await api.flaggedRecipes());
     } catch (e) { setErr(e.message); }
@@ -35,7 +38,7 @@ export function RecipeFlags() {
         <h1>Recipes to edit</h1><span />
       </header>
       <div className="scroll pad ingredient-review">
-        <p>Manage recipes tagged for editing, hidden from everyone, or awaiting deletion review. Nothing here deletes a recipe.</p>
+        <p>Manage recipes tagged for editing, hidden from everyone, marked Coming soon, or awaiting deletion review.</p>
         {err && <p className="banner err" role="alert">{err}</p>}
         {!data ? <p>Loading recipes…</p> : <>
           <div className="tabs" role="group" aria-label="Recipe review lists">
@@ -45,12 +48,16 @@ export function RecipeFlags() {
                 {title} ({data.queues?.[id]?.length || 0})
               </button>
             ))}
+            <button type="button" className={`tab-btn${queue === "drafts" ? " is-on" : ""}`}
+              aria-pressed={queue === "drafts"} disabled={busy} onClick={() => setQueue("drafts")}>
+              Draft recipes
+            </button>
             <button type="button" className={`tab-btn${queue === "ingredients" ? " is-on" : ""}`}
               aria-pressed={queue === "ingredients"} disabled={busy} onClick={() => setQueue("ingredients")}>
               Ingredient fixes ({data.count})
             </button>
           </div>
-          {queue === "ingredients" ? <>
+          {queue === "drafts" ? <RecipeDrafts /> : queue === "ingredients" ? <>
             <p className="banner review-only">Ingredient text flagged for a hand edit. Open the recipe to fix it.</p>
             {data.reasons.map((bucket) => (
               <article className="review-card" key={bucket.reason}>

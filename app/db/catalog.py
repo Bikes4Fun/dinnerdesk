@@ -51,11 +51,12 @@ def public_recipe_sql(alias: str = "r") -> tuple[str, list]:
         f"({alias}.household_id IS NOT NULL OR ("
         f"{alias}.provenance_json LIKE ?"
         f" AND {alias}.provenance_json NOT LIKE ?"
+        f" AND {alias}.provenance_json NOT LIKE ?"
         f" AND COALESCE({alias}.photo_path, '') <> ''"
         f" AND {withheld_name}"
         f" AND LOWER(BTRIM({alias}.name)) NOT IN ({exact})))"
     )
-    return sql, [REWRITTEN_MARK, RETIRED_MARK, *Offering.LIKE, *Offering.EXACT]
+    return sql, [REWRITTEN_MARK, RETIRED_MARK, ComingSoon.ADMIN_MARK_SQL, *Offering.LIKE, *Offering.EXACT]
 
 
 def ready(data: dict, photos: dict[str, list[str]] | None = None) -> bool:
@@ -257,7 +258,7 @@ def upsert_catalog_recipe(conn, data: dict, aliases: dict[str, str], report: dic
     existing = conn.execute(
         """SELECT id, name, servings, cooking_minutes, instructions_json, cookware_json,
                   photo_path, provenance_json
-           FROM recipes WHERE household_id IS NULL AND slug = ?""",
+           FROM recipes WHERE household_id IS NULL AND slug = ? FOR UPDATE""",
         (slug,),
     ).fetchone()
     if existing:
@@ -321,6 +322,8 @@ def upsert_catalog_recipe(conn, data: dict, aliases: dict[str, str], report: dic
         removed = [p for p in flags.get("removed_photos") or [] if p in listed]
         if removed:
             incoming_provenance["removed_photos"] = removed
+        if flags.get("uploaded_photo_credits"):
+            incoming_provenance["uploaded_photo_credits"] = flags["uploaded_photo_credits"]
         provenance = json.dumps(incoming_provenance)
         photo = existing["photo_path"] if keep_primary or is_uploaded_photo(existing["photo_path"]) else incoming_photo
         if keep_content:

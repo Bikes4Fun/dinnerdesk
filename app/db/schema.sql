@@ -55,6 +55,13 @@ CREATE TABLE IF NOT EXISTS recipe_photo_gallery (
 CREATE INDEX IF NOT EXISTS recipes_household ON recipes(household_id);
 CREATE INDEX IF NOT EXISTS recipes_name ON recipes(name);
 
+CREATE TABLE IF NOT EXISTS recipe_drafts (
+  key TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL DEFAULT 1,
+  data_json TEXT NOT NULL,
+  photo BYTEA
+);
+
 CREATE TABLE IF NOT EXISTS household_favorites (
   household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,

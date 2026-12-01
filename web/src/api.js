@@ -188,14 +188,16 @@ export const api = {
     req(`/api/recipes/${id}/photos`, { method: "POST", body: JSON.stringify({ photo_data }) }),
   setRecipePrimaryPhoto: (id, path) =>
     req(`/api/recipes/${id}/photos/primary`, { method: "PUT", body: JSON.stringify({ path }) }),
+  setRecipePhotoCredit: (id, path, credit) =>
+    req(`/api/recipes/${id}/photos/credit`, { method: "PUT", body: JSON.stringify({ path, credit }) }),
   deleteRecipePhoto: (id, path) =>
     req(`/api/recipes/${id}/photos`, { method: "DELETE", body: JSON.stringify({ path }) }),
   patchRecipe: (id, body) =>
     req(`/api/recipes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   restoreRecipe: (id) => req(`/api/recipes/${id}/edit`, { method: "DELETE" }),
   // Admin: take a catalog recipe out of the app (on) or bring it back. Never deletes it.
-  retireRecipe: (id, on) =>
-    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on }) }),
+  retireRecipe: (id, on, comingSoon = false) =>
+    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on, coming_soon: comingSoon }) }),
   favorite: (id, on) =>
     req(`/api/recipes/${id}/favorite`, { method: "PUT", body: JSON.stringify({ on }) }),
   reviewRecipe: (id, on) =>
@@ -208,6 +210,10 @@ export const api = {
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
   flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  recipeDrafts: () => request("/api/admin/recipe-drafts"),
+  recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
+  saveRecipeDraft: (key, body) =>
+    request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),
   recipeWorkflow: (id, body) =>
     req(`/api/recipes/${id}/workflow`, { method: "PUT", body: JSON.stringify(body) }),
   putIngredientReviewNotes: (groupId, notes) =>

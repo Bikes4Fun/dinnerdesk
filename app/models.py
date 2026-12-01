@@ -50,6 +50,7 @@ class RecipePhotoAdd(BaseModel):
 class RecipeWorkflowPut(BaseModel):
     model_config = {"extra": "forbid"}
     to_edit: bool | None = None
+    cook_priority: bool | None = None
     delete_requested: bool | None = None
 
 
@@ -57,8 +58,16 @@ class RecipePhotoPrimary(BaseModel):
     path: str = Field(min_length=1, max_length=2000)
 
 
+class RecipePhotoCreditPut(RecipePhotoPrimary):
+    credit: str = Field(max_length=200)
+
+
 class FavoritePut(BaseModel):
     on: bool
+
+
+class RecipeVisibilityPut(FavoritePut):
+    coming_soon: bool = False
 
 
 class DevNotesPut(BaseModel):

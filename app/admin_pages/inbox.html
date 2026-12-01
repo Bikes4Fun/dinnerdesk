@@ -485,22 +485,24 @@ async function onDetailClick(e) {
   }
   const item = DATA.items.find(i => key(i) === selected); if (!item) return;
   const s = e.target.closest("[data-status]");
-  if (s) {
-    try {
-      await save(item, { status: s.dataset.status });
-      savedKey = key(item);
-      const tucked = item.status === "done" || item.status === "declined";
-      toast(tucked ? `${STATUS_LABEL[item.status]}. Find it under "Show done & declined".` : "Saved.");
-      render();
-    } catch (err) { toast(err.message, true); }
-  }
-  if (e.target.closest("[data-save-note]")) {
-    const root = e.target.closest("tr.fold");
-    const change = { admin_note: root.querySelector("#note").value };
-    const issue = root.querySelector("#issue");
-    if (issue) change.planned_issue = issue.value.trim();
-    try { await save(item, change); savedKey = key(item); toast("Saved."); render(); }
-    catch (err) { toast(err.message, true); }
+  if (!s && !e.target.closest("[data-save-note]")) return;
+  const root = e.target.closest("tr.fold");
+  const change = { admin_note: root.querySelector("#note").value };
+  const issue = root.querySelector("#issue");
+  if (issue) change.planned_issue = issue.value.trim();
+  if (s) change.status = s.dataset.status;
+  const controls = root.querySelectorAll("[data-status], [data-save-note], #note, #issue");
+  controls.forEach(control => control.disabled = true);
+  try {
+    await save(item, change);
+    savedKey = key(item);
+    const tucked = s && (item.status === "done" || item.status === "declined");
+    toast(tucked ? `${STATUS_LABEL[item.status]}. Find it under "Show done & declined".` : "Saved.");
+    render();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    controls.forEach(control => control.disabled = false);
   }
 }
 document.getElementById("rows").addEventListener("click", e => {

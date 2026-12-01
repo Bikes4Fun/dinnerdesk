@@ -36,7 +36,7 @@ LFS_POINTER = b"version https://git-lfs"
 
 # Recipe fields an admin can edit, grouped the way the provenance flags group them.
 CONTENT_FIELDS = ("name", "servings", "cooking_minutes", "instructions", "cookware", "ingredients")
-RECIPE_WORKFLOW_FIELDS = ("to_edit", "delete_requested")
+RECIPE_WORKFLOW_FIELDS = ("to_edit", "delete_requested", "manual_coming_soon", "cook_priority")
 
 
 class BadPath(ValueError):
