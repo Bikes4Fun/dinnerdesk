@@ -309,6 +309,12 @@ struct PasswordField: View {
   var contentType: UITextContentType = .password
   @State private var revealed = false
 
+  init(_ title: String, text: Binding<String>, contentType: UITextContentType = .password) {
+    self.title = title
+    self._text = text
+    self.contentType = contentType
+  }
+
   var body: some View {
     HStack(spacing: 8) {
       Group {
