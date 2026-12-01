@@ -127,25 +127,26 @@ def grocery_name_without_prep(raw: str) -> str:
     return re.sub(r"\s+", " ", _LEADING_PREP_OR_PRODUCT.sub("", raw or "")).strip()
 
 
-def grocery_item_name(raw: str, aliases: dict[str, str], overrides: dict[str, str]) -> str:
+def grocery_item_name(raw: str, aliases: dict[str, str], overrides: dict[str, str], edited_name=None) -> str:
     key = apply_alias(raw, aliases)
     canonical = ingredient_name(key)
     # Shorten only while the catalog doesn't recognize the longer name, so a product whose
     # name carries one of these words ("fresh mozzarella") keeps its own identity.
-    if not in_grocery_catalog(key):
+    if not (edited_name and edited_name(key)) and not in_grocery_catalog(key):
         shorter_names = grocery_names(key)[1:]
         for shorter in shorter_names:
             canonical = ingredient_name(apply_alias(shorter, aliases))
-            if in_grocery_catalog(shorter):
+            if (edited_name and edited_name(shorter)) or in_grocery_catalog(shorter):
                 break
         else:
             # Last resort: drop a leading preparation, but only onto a name the catalog
             # knows, so "crushed tomatoes" can't quietly become tomatoes.
             plain = grocery_name_without_prep(shorter_names[-1] if shorter_names else key)
-            if plain and in_grocery_catalog(plain):
+            if plain and ((edited_name and edited_name(plain)) or in_grocery_catalog(plain)):
                 canonical = ingredient_name(apply_alias(plain, aliases))
     key = overrides.get(pantry_key(key), overrides.get(canonical, canonical))
-    return ingredient_name(apply_alias(key, aliases))
+    resolved = apply_alias(key, aliases)
+    return (edited_name and edited_name(resolved)) or ingredient_name(resolved)
 
 
 def _collapse_ws(text: str) -> str:
@@ -381,13 +382,14 @@ def merge_grocery(
     never_shop: set[str],
     aliases: dict[str, str],
     overrides: dict[str, str] | None = None,
+    edited_name=None,
 ) -> list[dict]:
     """slot_ings items: {name, quantity, recipe_id, recipe_name}."""
     swaps = overrides or {}
     grouped: dict[str, dict] = {}
     for row in slot_ings:
         qty, raw = coerce_qty_name(row.get("quantity") or "", row.get("name") or "")
-        key = grocery_item_name(raw, aliases, swaps)
+        key = grocery_item_name(raw, aliases, swaps, edited_name)
         if not key:
             continue
         cur = grouped.get(key)
@@ -411,8 +413,8 @@ def merge_grocery(
         elif rid is not None or rname:
             cur["meals"].append({"id": rid, "name": rname, "quantity": qty})
 
-    have = {grocery_item_name(n, aliases, swaps) for n in pantry_have}
-    staples = {grocery_item_name(n, aliases, swaps) for n in never_shop}
+    have = {grocery_item_name(n, aliases, swaps, edited_name) for n in pantry_have}
+    staples = {grocery_item_name(n, aliases, swaps, edited_name) for n in never_shop}
     lines = []
     for key, cur in grouped.items():
         owned = key in have or any(key in h or h in key for h in have if h)

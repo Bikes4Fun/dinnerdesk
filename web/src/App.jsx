@@ -7,6 +7,7 @@ import { About } from "./pages/About.jsx";
 import { AcceptInvite } from "./pages/AcceptInvite.jsx";
 import { Auth } from "./pages/Auth.jsx";
 import { Grocery } from "./pages/Grocery.jsx";
+import { IngredientCatalog } from "./pages/IngredientCatalog.jsx";
 import { IngredientReview } from "./pages/IngredientReview.jsx";
 import { RecipeFlags } from "./pages/RecipeFlags.jsx";
 import { Feedback } from "./pages/Feedback.jsx";
@@ -47,6 +48,7 @@ function parsePath(pathname) {
   if (parts[0] === "prep") return { page: "prep" };
   if (parts[0] === "more") return { page: "more" };
   if (parts[0] === "settings") {
+    if (parts[1] === "ingredient-catalog") return { page: "ingredient-catalog" };
     if (parts[1] === "ingredients") return { page: "ingredient-review" };
     if (parts[1] === "recipe-flags") return { page: "recipe-flags" };
     // The bugs inbox moved into the admin Inbox.
@@ -98,6 +100,7 @@ function isOn(page, key) {
       page === "social" ||
       page === "newsletter" ||
       page === "account-security" ||
+      page === "ingredient-catalog" ||
       page === "ingredient-review" ||
       page === "recipe-flags" ||
       page === "feedback" ||
@@ -287,7 +290,7 @@ export function App() {
 
   useEffect(() => {
     // Wait for the auth status: until it loads, nobody looks like an admin.
-    if (authStatus !== null && !admin && (page === "ingredient-review" || page === "recipe-flags" || page === "admin")) {
+    if (authStatus !== null && !admin && (page === "ingredient-catalog" || page === "ingredient-review" || page === "recipe-flags" || page === "admin")) {
       go("/settings");
     }
   }, [authStatus, admin, page]);
@@ -393,6 +396,7 @@ export function App() {
         {page === "about" && <About />}
         {page === "settings" && <Settings />}
         {page === "account-security" && <AccountSecurity />}
+        {page === "ingredient-catalog" && admin && <IngredientCatalog />}
         {page === "ingredient-review" && admin && <IngredientReview />}
         {page === "recipe-flags" && admin && <RecipeFlags />}
         {page === "admin" && admin && <AdminHub />}
