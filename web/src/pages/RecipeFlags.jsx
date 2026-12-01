@@ -5,17 +5,16 @@ import { Copy } from "../Copy.js";
 import { RecipeDrafts } from "./RecipeDrafts.jsx";
 
 const QUEUES = [
-  ["to_edit", "To edit", "Remove To edit tag"],
+  ["follow_up", "Follow-up", "Clear follow-up"],
   ["cook_priority", "Cook priority", "Remove cook priority"],
   ["photos_good", "Photos good", "Remove Photos good tag"],
   ["hidden", "Hidden from everyone", "Show to everyone"],
   ["coming_soon", "Coming soon", "Show to everyone"],
-  ["delete_requested", "Deletion review", "Keep recipe"],
 ];
 
 export function RecipeFlags() {
   const [data, setData] = useState(null);
-  const [queue, setQueue] = useState("to_edit");
+  const [queue, setQueue] = useState("follow_up");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.flaggedRecipes().then(setData).catch((e) => setErr(e.message)); }, []);
@@ -25,28 +24,35 @@ export function RecipeFlags() {
     setErr("");
     try {
       if (queue === "hidden" || queue === "coming_soon") await api.retireRecipe(recipe.id, false);
+      else if (queue === "follow_up") await api.recipeWorkflow(recipe.id, { to_edit: false, delete_requested: false });
       else await api.recipeWorkflow(recipe.id, { [queue]: false });
       setData(await api.flaggedRecipes());
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   }
 
-  const rows = data?.queues?.[queue] || [];
+  const queues = data?.queues || {};
+  const followUp = [...new Map([...(queues.to_edit || []), ...(queues.delete_requested || [])]
+    .map(recipe => [recipe.id, recipe])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const rows = queue === "follow_up" ? followUp : queues[queue] || [];
   return (
     <section className="screen">
       <header className="top sub">
-        <button type="button" className="icon-btn" onClick={() => go("/settings")} aria-label="Back">←</button>
-        <h1>Recipes to edit</h1><span />
+        <button type="button" className="icon-btn" onClick={() => go("/settings/admin")} aria-label="Back">←</button>
+        <h1>Recipes</h1><span />
       </header>
       <div className="scroll pad ingredient-review">
-        <p>Manage recipes tagged for editing, hidden from everyone, marked Coming soon, or awaiting deletion review.</p>
+        <nav className="tabs" aria-label="Admin recipes">
+          <a className="tab-btn is-on" href="/settings/recipe-flags" aria-current="page">Queues</a>
+          <a className="tab-btn" href="/admin/recipe-tags">Recipe tags</a>
+        </nav>
         {err && <p className="banner err" role="alert">{err}</p>}
         {!data ? <p>Loading recipes…</p> : <>
           <div className="tabs" role="group" aria-label="Recipe review lists">
             {QUEUES.map(([id, title]) => (
               <button key={id} type="button" className={`tab-btn${queue === id ? " is-on" : ""}`}
                 aria-pressed={queue === id} disabled={busy} onClick={() => setQueue(id)}>
-                {title} ({data.queues?.[id]?.length || 0})
+                {title} ({id === "follow_up" ? followUp.length : queues[id]?.length || 0})
               </button>
             ))}
             <button type="button" className={`tab-btn${queue === "drafts" ? " is-on" : ""}`}

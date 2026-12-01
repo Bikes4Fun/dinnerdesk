@@ -3106,6 +3106,7 @@ def test_admin_recipe_queues_are_reversible_and_preserve_recipes(tmp_path, monke
         assert next(r for r in cards if r['id'] == 1)['to_edit'] is True
         pending = client.put('/api/recipes/1/workflow', json={'delete_requested': True}).json()
         assert pending['delete_requested'] is True and pending['to_edit'] is True
+        assert next(r for r in client.get('/api/recipes').json()['recipes'] if r['id'] == 1)['delete_requested']
         assert not pending['retired']
         assert any(r['id'] == 1 for r in client.get('/api/recipes').json()['recipes'])
         assert client.put('/api/recipes/1/retired', json={'on': True}).status_code == 200
@@ -3149,7 +3150,8 @@ def test_admin_recipe_workflow_enforces_permissions_and_household_privacy(tmp_pa
             ordinary = client.get('/api/recipes/1').json()
             assert 'to_edit' not in ordinary and 'delete_requested' not in ordinary
             assert 'photos_good' not in ordinary
-            assert all('to_edit' not in row for row in client.get('/api/recipes').json()['recipes'])
+            assert all('to_edit' not in row and 'delete_requested' not in row
+                       for row in client.get('/api/recipes').json()['recipes'])
         finally:
             client.app.dependency_overrides.update(overrides)
 

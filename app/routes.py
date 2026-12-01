@@ -894,7 +894,9 @@ def list_recipes(
     ]
     for card, r in zip(cards, rows):
         if admin is not None:
-            card["to_edit"] = json.loads(r["provenance_json"] or "{}").get("to_edit") is True
+            provenance = json.loads(r["provenance_json"] or "{}")
+            card["to_edit"] = provenance.get("to_edit") is True
+            card["delete_requested"] = provenance.get("delete_requested") is True
         if _is_coming_soon(r):
             card["coming_soon"] = True
     laps.lap("cards")
@@ -3245,7 +3247,8 @@ def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _ad
         "WHERE household_id IS NULL OR household_id = ? ORDER BY name, id", (household_id,)
     ):
         provenance = json.loads(recipe["provenance_json"] or "{}")
-        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None}
+        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None,
+                "dev_notes": recipe["dev_notes"]}
         for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"),
                              ("photos_good", "photos_good"), ("hidden", "retired"),
                              ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):

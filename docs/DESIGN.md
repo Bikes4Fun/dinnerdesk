@@ -273,8 +273,8 @@ Admins can independently mark a visible recipe Kitchen-tested on its detail page
 on web, iPhone and Android. A checked badge appears on recipe cards, rows and detail pages;
 Recipes search offers a Kitchen-tested filter that combines with other filters. Web admins can
 also toggle it directly on recipe thumbnails beside the plan and favorite controls.
-An admin-only To edit toggle sits beside Review and adds/removes the recipe from the
-existing editing queue. Its saved state is included only in admin recipe-list responses.
+An admin-only Follow-up toggle sits beside Review and adds or removes the recipe from the
+Follow-up queue. Its saved state is included only in admin recipe-list responses.
 This changes recipe approval only, without uploading or changing any photos. On web it also
 overlays the main photo and regular-user thumbnails, independently of whether a photo is
 Developer tested. Both overlays can appear together. Approval does not claim that the recipe
@@ -283,12 +283,10 @@ Developer tested photo badge are unchanged. Only the admin review endpoint may c
 status; ordinary recipe tags cannot award it. Copies start unreviewed. Catalog review changes
 are pulled into recipe files by sync and preserved across imports until the file agrees.
 
-Web admins manage recipes directly on the main recipe view: Tag as To edit, Hide from everyone
-(catalog recipes), and Delete — send for review. The last action only queues a request;
-it never deletes or automatically hides a recipe. Admin → Recipes to edit consolidates
-To edit, Hidden from everyone, Deletion review and existing Ingredient fixes. Each queue
-links back to the recipe; admins can clear edit tags, show hidden recipes again, or keep
-a recipe by cancelling its deletion request. Hidden catalog recipes leave browsing and
+Web admins manage recipes directly on the main recipe view. Flag for follow-up combines
+the former To edit and Deletion review queues. Admin → Recipes groups the queues and
+Recipe tags. Each recipe appears once in Follow-up even if it carried both legacy flags.
+Clearing Follow-up clears both flags. Hidden catalog recipes leave browsing and
 suggestions but remain openable from existing plans. Workflow flags are admin-only,
 persist through catalog sync/import, and do not transfer to recipe copies. Private
 recipes in other households never appear in these queues.
@@ -301,9 +299,9 @@ Tag photos as good adds a recipe to the admin-only Photos good queue.
 Recipe management shows an optional, private Admin notes field. Tags, visibility changes
 and Kitchen-tested save the typed note together with the action. The same note appears in
 the matching recipe queues and can be saved on its own.
-The gallery shows Edit photo credit below the selected catalog photo and inside its info popup.
+The gallery shows Edit photo credit below a selected catalog photo and inside its info popup.
 Admins can edit existing or uploaded photos and reset to the original credit.
-The web admin Ingredient catalog lists the shared pantry and grocery options and ingredient
+Admin → Ingredients groups Catalog and Review. Catalog lists the shared pantry and grocery options and ingredient
 names from public recipes. Admins can add an item, rename it, change its pantry section,
 remove it from the shared choices, or combine it into another entry. Combined names resolve
 to the kept entry in grocery search and when grocery lists are built. Recipe ingredient text

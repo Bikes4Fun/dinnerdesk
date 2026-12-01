@@ -21,8 +21,11 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
           createElement(Card, { recipe, admin, onChange() {} })));
         assert.match(render(true), /aria-pressed="true"[^>]*aria-label="Remove Kitchen-tested from Soup"/);
         assert.doesNotMatch(render(false), /Remove Kitchen-tested from Soup/);
-        assert.match(render(true), /aria-pressed="true"[^>]*aria-label="Remove from To edit: Soup"/);
-        assert.doesNotMatch(render(false), /Remove from To edit: Soup/);
+        assert.match(render(true), /aria-pressed="true"[^>]*aria-label="Clear follow-up: Soup"/);
+        assert.doesNotMatch(render(false), /Clear follow-up: Soup/);
+        recipe.to_edit = false;
+        recipe.delete_requested = true;
+        assert.match(render(true), /aria-pressed="true"[^>]*aria-label="Clear follow-up: Soup"/);
         assert.equal((render(false).match(/aria-label="Kitchen-tested by Dinner Desk"/g) || []).length, 1);
         assert.equal((render(true).match(/aria-label="Kitchen-tested by Dinner Desk"/g) || []).length, 1);
         assert.doesNotMatch(render(false), /photo-reviewed-badge/);
