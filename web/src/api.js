@@ -196,12 +196,12 @@ export const api = {
     req(`/api/recipes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   restoreRecipe: (id) => req(`/api/recipes/${id}/edit`, { method: "DELETE" }),
   // Admin: take a catalog recipe out of the app (on) or bring it back. Never deletes it.
-  retireRecipe: (id, on, comingSoon = false) =>
-    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on, coming_soon: comingSoon }) }),
+  retireRecipe: (id, on, comingSoon = false, dev_notes) =>
+    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on, coming_soon: comingSoon, dev_notes }) }),
   favorite: (id, on) =>
     req(`/api/recipes/${id}/favorite`, { method: "PUT", body: JSON.stringify({ on }) }),
-  reviewRecipe: (id, on) =>
-    req(`/api/recipes/${id}/reviewed`, { method: "PUT", body: JSON.stringify({ on }) }),
+  reviewRecipe: (id, on, dev_notes) =>
+    req(`/api/recipes/${id}/reviewed`, { method: "PUT", body: JSON.stringify({ on, dev_notes }) }),
   hideRecipe: (id, on) =>
     req(`/api/recipes/${id}/hidden`, { method: "PUT", body: JSON.stringify({ on }) }),
   tryLater: (id, on) =>

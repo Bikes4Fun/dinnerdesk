@@ -60,6 +60,7 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
     }));
     assert.doesNotMatch(renderUpload(false), /Save photo credit/);
     const creditEditor = renderUpload(true);
+    assert.match(creditEditor, /<summary>Edit photo credit<\/summary>/);
     assert.match(creditEditor, />Photo: Deanna, Dinnerdesk developer \(AI-enhanced\)<\/option>/);
     assert.match(creditEditor, />Photo: Deanna, Dinnerdesk developer<\/option>/);
     assert.match(creditEditor, /selected="">Other<\/option>/);

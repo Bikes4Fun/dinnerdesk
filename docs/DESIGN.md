@@ -297,6 +297,10 @@ configured private catalog, and drafts started in the admin panel. Hidden catalo
 open the existing recipe editor. The draft editor stores changes and uploads privately in
 PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
 Prioritize cooking adds a recipe to the Cook priority queue for cooking, review, and photos.
+Recipe management shows an optional, private Admin notes field. Tags, visibility changes
+and Kitchen-tested save the typed note together with the action. The same note appears in
+the matching recipe queues and can be saved on its own.
+The gallery shows Edit photo credit below a selected uploaded photo and inside its info popup.
 The web admin Ingredient catalog lists the shared pantry and grocery options and ingredient
 names from public recipes. Admins can add an item, rename it, change its pantry section,
 remove it from the shared choices, or combine it into another entry. Combined names resolve
