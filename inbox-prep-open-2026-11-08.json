@@ -1,0 +1,418 @@
+{
+  "exported_at": "2026-11-08T17:54:43.313Z",
+  "inbox_loaded_at": "2026-11-08T17:54:40+00:00",
+  "filters": {
+    "type": "prep",
+    "status": "open",
+    "search": "",
+    "hidden": []
+  },
+  "count": 14,
+  "items": [
+    {
+      "source": "prep",
+      "id": "7:14:defb2ec4a684",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "don't pre-prep salad other than chopping. eg. the veggies can be chopped, the dressing made, but don't combine them.",
+      "planned_issue": "",
+      "created_at": "2026-10-19T19:09:23+00:00",
+      "note": "This recipe has a dressing prep step but this step is to toss the salad not make the dressing.",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Not a prep step",
+      "step": "Add the torn romaine, diced tomato, and cucumber to the dressing and mix the salad.",
+      "task": "Make dressing",
+      "suggested_by_app": true,
+      "recipe_id": 14,
+      "recipe_name": "Balsamic Portobello Burger with Caramelized Onions & Side Salad",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "6:57:9178b56e1431",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-13T02:23:09+00:00",
+      "note": "Change this recipe to marinade the tofu?",
+      "household_id": 6,
+      "household_name": "Tester",
+      "email": null,
+      "guest": false,
+      "missing": true,
+      "reason": "",
+      "step": "Drain the tofu, cut it into large cubes, and blot dry on paper towels.",
+      "task": "Missing prep step",
+      "suggested_by_app": false,
+      "recipe_id": 57,
+      "recipe_name": "Maple Glazed Tofu with Garlic Sautéed Bok Choy & Basmati Rice",
+      "household_accounts": [
+        {
+          "id": 6,
+          "login": "thecuriousmom@me.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "6:379:0853d3cbad51",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "prep steps should include what amount of each item to use\n",
+      "planned_issue": "",
+      "created_at": "2026-10-13T02:21:59+00:00",
+      "note": "Need amounts",
+      "household_id": 6,
+      "household_name": "Tester",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "In a medium bowl, stir together the yogurt, mayo, curry powder, salt, pepper, and garlic powder.",
+      "task": "Mix plain greek yogurt, black pepper & curry powder",
+      "suggested_by_app": true,
+      "recipe_id": 379,
+      "recipe_name": "Cheesy Cheddar Broccoli & Chicken",
+      "household_accounts": [
+        {
+          "id": 6,
+          "login": "thecuriousmom@me.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "6:57:b7e03df8b940",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "similar to cheesy broccoli using amounts, prep steps should include what amount of each item to use",
+      "planned_issue": "",
+      "created_at": "2026-10-13T02:21:43+00:00",
+      "note": "Very close but ‘whisk the other half’ of what?",
+      "household_id": 6,
+      "household_name": "Tester",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "In a medium bowl, whisk the other half with the soy sauce, maple syrup, and rice vinegar to make the glaze.",
+      "task": "Make sauce",
+      "suggested_by_app": true,
+      "recipe_id": 57,
+      "recipe_name": "Maple Glazed Tofu with Garlic Sautéed Bok Choy & Basmati Rice",
+      "household_accounts": [
+        {
+          "id": 6,
+          "login": "thecuriousmom@me.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "6:57:809ec8777705",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-13T02:20:28+00:00",
+      "note": "Prep step is ‘Rinse, **peel and mince** bok choy but the actual step is to peel and mince GARLIC and set it aside for the bok choy. The other step is rinse bok choy,, trim base, and pull it apart. Two entirely different steps and bok choy never ends up ‘peeled’",
+      "household_id": 6,
+      "household_name": "Tester",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "",
+      "step": "Rinse the bok choy, trim the base, and pull it apart into individual leaves.",
+      "task": "Rinse, peel and mince baby bok choy",
+      "suggested_by_app": true,
+      "recipe_id": 57,
+      "recipe_name": "Maple Glazed Tofu with Garlic Sautéed Bok Choy & Basmati Rice",
+      "household_accounts": [
+        {
+          "id": 6,
+          "login": "thecuriousmom@me.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:57:dbc437d713d5",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-12T12:53:21+00:00",
+      "note": "",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Not a prep step",
+      "step": "Peel and mince the garlic and set half aside for the bok choy.",
+      "task": "Rinse, peel and mince baby bok choy",
+      "suggested_by_app": true,
+      "recipe_id": 57,
+      "recipe_name": "Maple Glazed Tofu with Garlic Sautéed Bok Choy & Basmati Rice",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:57:809ec8777705",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-12T12:53:21+00:00",
+      "note": "",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Not a prep step",
+      "step": "Rinse the bok choy, trim the base, and pull it apart into individual leaves.",
+      "task": "Rinse, peel and mince baby bok choy",
+      "suggested_by_app": true,
+      "recipe_id": 57,
+      "recipe_name": "Maple Glazed Tofu with Garlic Sautéed Bok Choy & Basmati Rice",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "6:16:4bc7e24b580b",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "salting and marinating chicken should only happen day of or at most 24 hours ahead. until we have a prep system that notes WHEN to prep, do not include marinating meat.",
+      "planned_issue": "",
+      "created_at": "2026-10-12T03:39:47+00:00",
+      "note": "",
+      "household_id": 6,
+      "household_name": "Tester",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Not a prep step",
+      "step": "Cut the chicken into bite-size pieces and season with salt and pepper.",
+      "task": "Cut salt",
+      "suggested_by_app": true,
+      "recipe_id": 16,
+      "recipe_name": "Chicken Florentine Pasta with Mushrooms, Grape Tomatoes & Spinach",
+      "household_accounts": [
+        {
+          "id": 6,
+          "login": "thecuriousmom@me.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:138:b7cac4054703",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-10T22:33:40+00:00",
+      "note": "",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "In a medium bowl, whisk the zest with the lemon juice, olive oil, honey, salt, and pepper to make the dressing.",
+      "task": "Make dressing",
+      "suggested_by_app": true,
+      "recipe_id": 138,
+      "recipe_name": "Pork Chops with Blackberry Sauce & Lemon Arugula Salad",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:15:f2351fc0d7fe",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-10T22:33:23+00:00",
+      "note": "Roasting beets ahead is an excelled pre-prep step",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": true,
+      "reason": "",
+      "step": "Roast about 20 minutes, until the beets are tender.",
+      "task": "Missing prep step",
+      "suggested_by_app": false,
+      "recipe_id": 15,
+      "recipe_name": "Beet, Orange & Spinach Salad with Goat Cheese & Chopped Walnuts",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:51:0f711a92158c",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "",
+      "planned_issue": "",
+      "created_at": "2026-10-10T22:10:52+00:00",
+      "note": "Pre cook quinoa",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": true,
+      "reason": "",
+      "step": "Put the quinoa, broth, and water in a small saucepan and bring to a boil.",
+      "task": "Missing prep step",
+      "suggested_by_app": false,
+      "recipe_id": 51,
+      "recipe_name": "Maple Dijon Chicken with Mushroom & Quinoa Risotto",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:244:0fbcdfba71e2",
+      "kind": "prep",
+      "status": "new",
+      "admin_note": "unsure the issue. review later.",
+      "planned_issue": "",
+      "created_at": "2026-10-10T22:10:18+00:00",
+      "note": "",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "Rinse and dry the cilantro, lime, and greens (skip the greens if they're pre-washed).",
+      "task": "Rinse cilantro",
+      "suggested_by_app": true,
+      "recipe_id": 244,
+      "recipe_name": "Cheesy Veggie Burger with Guacamole, Salsa & Lime-Cilantro Greens",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "7:244:5c43be8bdbc8",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "algorithm: what to do with this step after, eg. refrigerate up to x days.",
+      "planned_issue": "",
+      "created_at": "2026-10-10T22:10:18+00:00",
+      "note": "",
+      "household_id": 7,
+      "household_name": "My household",
+      "email": null,
+      "guest": false,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "Strip the cilantro leaves and mince them into a medium bowl.",
+      "task": "Rinse cilantro",
+      "suggested_by_app": true,
+      "recipe_id": 244,
+      "recipe_name": "Cheesy Veggie Burger with Guacamole, Salsa & Lime-Cilantro Greens",
+      "household_accounts": [
+        {
+          "id": 5,
+          "login": "garrett.deanna@gmail.com"
+        },
+        {
+          "id": 7,
+          "login": "dtzecha@gmail.com"
+        }
+      ]
+    },
+    {
+      "source": "prep",
+      "id": "8:51:7600a2df239e",
+      "kind": "prep",
+      "status": "planned",
+      "admin_note": "'Roast 15-20 minutes, until the chicken is cooked through. About halfway, spoon the sauce from the dish back over the chicken.' items relating the during/after cooking meat should not be prep steps.",
+      "planned_issue": "",
+      "created_at": "2026-10-10T14:19:57+00:00",
+      "note": "",
+      "household_id": 8,
+      "household_name": "My kitchen",
+      "email": null,
+      "guest": true,
+      "missing": false,
+      "reason": "Prep it differently",
+      "step": "About halfway, spoon the sauce from the dish back over the chicken.",
+      "task": "Make sauce",
+      "suggested_by_app": true,
+      "recipe_id": 51,
+      "recipe_name": "Maple Dijon Chicken with Mushroom & Quinoa Risotto",
+      "household_accounts": []
+    }
+  ]
+}
