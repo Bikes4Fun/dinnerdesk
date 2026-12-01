@@ -1,0 +1,79 @@
+"""The shared grocery and pantry list, with persistent admin edits."""
+from functools import cached_property
+
+from app.db.seed import pantry_catalog
+from app.domain.ingredients import zone_for
+from app.domain.pantry_catalog import ingredient_name, item_key
+
+
+def catalog_key(name: str) -> str:
+    return item_key(ingredient_name(name))
+
+
+def ingredient_edits(db) -> dict:
+    return {r["key"]: dict(r) for r in db.execute("SELECT * FROM public_ingredient_edits")}
+
+
+def _replacement(edits, key: str) -> str | None:
+    edit = edits.get(key)
+    if not edit or edit["target_key"] is None:
+        return None
+    while edit["target_key"] is not None:
+        edit = edits[edit["target_key"]]
+    return edit["name"]
+
+
+def public_ingredient_aliases(db) -> dict[str, str]:
+    edits = ingredient_edits(db)
+    return {
+        ingredient_name(edit["name"]): ingredient_name(_replacement(edits, key))
+        for key, edit in edits.items() if edit["target_key"] is not None
+    }
+
+
+class PublicIngredients:
+    def __init__(self, db):
+        self.edits = ingredient_edits(db)
+
+    @cached_property
+    def items(self) -> dict:
+        items = {}
+        for name, zone in pantry_catalog():
+            key = catalog_key(name)
+            items[key] = {"key": key, "name": name, "zone": zone}
+        for key, edit in self.edits.items():
+            if edit["zone"] is not None:
+                items[key] = {field: edit[field] for field in ("key", "name", "zone")}
+            else:
+                items.pop(key, None)
+        return items
+
+    def target(self, name: str) -> str | None:
+        """An explicitly combined or renamed name, including chains of admin edits."""
+        return _replacement(self.edits, catalog_key(name))
+
+    def match(self, name: str) -> dict | None:
+        return self.items.get(catalog_key(self.target(name) or name))
+
+    def edited_name(self, name: str) -> str:
+        if not self.edits:
+            return ""
+        edit = self.edits.get(catalog_key(self.target(name) or name))
+        return edit["name"] if edit and edit["zone"] is not None else ""
+
+    def admin_items(self, recipe_names: list[str]) -> dict:
+        items = self.items.copy()
+        for name in recipe_names:
+            key = catalog_key(name)
+            if key and key not in self.edits and key not in items:
+                items[key] = {"key": key, "name": name, "zone": zone_for(name)}
+        return items
+
+
+def save_ingredient_edit(db, key: str, name: str, zone: str | None, target: str | None = None) -> None:
+    db.execute(
+        """INSERT INTO public_ingredient_edits (key, name, zone, target_key)
+           VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE
+           SET name = excluded.name, zone = excluded.zone, target_key = excluded.target_key""",
+        (key, name, zone, target),
+    )

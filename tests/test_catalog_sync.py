@@ -177,7 +177,7 @@ def test_pull_preserves_admin_recipe_review(reviewed):
     assert merge_recipe_file(file_data, {**server, 'admin_edited': {}}, SKIP) == (file_data, [])
 
 
-@pytest.mark.parametrize('field', ['to_edit', 'delete_requested'])
+@pytest.mark.parametrize('field', ['to_edit', 'delete_requested', 'manual_coming_soon', 'cook_priority'])
 @pytest.mark.parametrize('value', [True, False])
 def test_pull_preserves_admin_workflow_fields(field, value):
     original = {**_file(), field: not value}

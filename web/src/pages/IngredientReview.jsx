@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Tip } from "../Tip.jsx";
+import { Copy } from "../Copy.js";
 
 const TABS = [
   ["easy", "Easy matches"],
@@ -289,6 +290,9 @@ export function IngredientReview() {
         <p className="banner review-only">
           Answers only — this page never changes recipes or the live ingredient database.
         </p>
+        <button type="button" className="btn-secondary" onClick={() => go("/settings/ingredient-catalog")}>
+          Open ingredient catalog
+        </button>
         {err ? <p className="banner err">{err}</p> : null}
         {message ? <p className="banner ok">{message}</p> : null}
 
@@ -317,7 +321,7 @@ export function IngredientReview() {
               <div className={`review-audit review-audit-${group.audit.verdict}`}>
                 <strong>
                   {group.audit.verdict === "looks_good"
-                    ? "Looks good"
+                    ? Copy.text("ui.looks.good")
                     : group.audit.verdict === "suggested_change"
                       ? "Suggested correction"
                       : "Question"}

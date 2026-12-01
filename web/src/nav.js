@@ -10,6 +10,7 @@ export const ADMIN_PAGES = [
   ["/admin/users", "Users"],
   ["/settings/recipe-flags", "Recipes to edit", "recipe-flags"],
   ["/admin/recipe-tags", "Recipe tags"],
+  ["/settings/ingredient-catalog", "Ingredient catalog", "ingredient-catalog"],
   ["/settings/ingredients", "Ingredient review", "ingredient-review"],
 ];
 

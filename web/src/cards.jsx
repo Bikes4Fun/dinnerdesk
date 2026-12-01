@@ -4,6 +4,7 @@ import { RecipeThumbnailActions } from "./RecipeThumbnailActions.jsx";
 import { api } from "./api.js";
 import { go } from "./nav.js";
 import { useWeek } from "./week.jsx";
+import { Copy } from "./Copy.js";
 
 export function hasTag(r, tag) {
   return (r.tags || []).includes(tag);
@@ -14,7 +15,7 @@ function ComingSoonPhoto({ path, className }) {
   return (
     <div className="coming-soon" aria-label="Coming soon">
       <FoodPhoto className={className} path={path} />
-      <span className="coming-soon-tag">Coming soon</span>
+      <span className="coming-soon-tag">{Copy.text("ui.coming.soon")}</span>
     </div>
   );
 }
@@ -49,13 +50,13 @@ function ReadyRecipeCard({ recipe, onChange, admin }) {
   return (
     <div className="card">
       <div className="card-img">
-        <button type="button" className="card-open" onClick={() => go(`/recipes/${recipe.id}`)}>
+        <a href={`/recipes/${recipe.id}`} className="card-open" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
           <FoodPhoto path={recipe.photo_path} />
-        </button>
+        </a>
         <button
           type="button"
           className={`card-heart${recipe.favorited ? " is-on" : ""}`}
-          aria-label={recipe.favorited ? "Remove from your favorites" : "Save to your favorites"}
+          aria-label={recipe.favorited ? Copy.text("ui.remove.from.your.favorites") : Copy.text("ui.save.to.your.favorites")}
           onClick={heart}
         >
           {recipe.favorited ? "♥" : "♡"}
@@ -63,17 +64,17 @@ function ReadyRecipeCard({ recipe, onChange, admin }) {
         <button
           type="button"
           className={`card-add${on ? " is-on" : ""}`}
-          aria-label={on ? "Already on plan" : "Add to plan"}
+          aria-label={on ? "Already on plan" : Copy.text("ui.add.to.plan")}
           onClick={() => { if (!on) toggleRecipe(recipe); }}
         >
           {on ? "✓" : "+"}
         </button>
         {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} />}
       </div>
-      <button type="button" className="card-open" onClick={() => go(`/recipes/${recipe.id}`)}>
+      <a href={`/recipes/${recipe.id}`} className="card-open" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
         <p className="card-name">{recipe.name}</p>
         <RecipeStatusLine recipe={recipe} />
-      </button>
+      </a>
     </div>
   );
 }
@@ -109,29 +110,29 @@ function ReadyRecipeRow({ recipe, onChange, admin }) {
   return (
     <div className="recipe-row">
       <div className="thumb-wrap">
-        <button type="button" className="recipe-open-photo" onClick={() => go(`/recipes/${recipe.id}`)}>
+        <a href={`/recipes/${recipe.id}`} className="recipe-open-photo" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
           <FoodPhoto className="thumb-sq" path={recipe.photo_path} />
-        </button>
+        </a>
         <button
           type="button"
           className={on ? "check-circle" : "add-circle"}
-          aria-label={on ? "Already on plan" : "Add to plan"}
+          aria-label={on ? "Already on plan" : Copy.text("ui.add.to.plan")}
           onClick={() => { if (!on) toggleRecipe(recipe); }}
         >
           {on ? "✓" : "+"}
         </button>
       </div>
       <div className="recipe-copy">
-      <button type="button" className="recipe-open-copy" onClick={() => go(`/recipes/${recipe.id}`)}>
+      <a href={`/recipes/${recipe.id}`} className="recipe-open-copy" onClick={(e) => { e.preventDefault(); go(`/recipes/${recipe.id}`); }}>
         <strong>{recipe.name}</strong>
         <RecipeStatusLine recipe={recipe} />
-      </button>
+      </a>
       {admin && <RecipeThumbnailActions recipe={recipe} onChange={onChange} inline />}
       </div>
       <button
         type="button"
         className={`row-heart${recipe.favorited ? " is-on" : ""}`}
-        aria-label={recipe.favorited ? "Remove from your favorites" : "Save to your favorites"}
+        aria-label={recipe.favorited ? Copy.text("ui.remove.from.your.favorites") : Copy.text("ui.save.to.your.favorites")}
         onClick={heart}
       >
         {recipe.favorited ? "♥" : "♡"}

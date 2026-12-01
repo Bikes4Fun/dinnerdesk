@@ -1,9 +1,10 @@
+import { Copy } from "../Copy.js";
 import { useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 
 function friendlyError(e) {
-  return (e && e.body && e.body.message) || (e && e.message) || "Something went wrong.";
+  return (e && e.body && e.body.message) || (e && e.message) || Copy.text("ui.something.went.wrong");
 }
 
 /** Opened from the emailed link: /reset/<token>. */
@@ -36,7 +37,7 @@ export function ResetPassword({ token, onAuthed }) {
     <div className="app is-auth">
       <section className="screen auth-screen">
         <div className="scroll pad auth-pad">
-          <div className="brand auth-brand">Dinnerdesk</div>
+          <div className="brand auth-brand">{Copy.text("app.name")}</div>
           <h1 className="auth-title">Set a new password</h1>
           {err ? <p className="banner err" role="alert">{err}</p> : null}
           {done ? (
@@ -76,7 +77,7 @@ export function ResetPassword({ token, onAuthed }) {
                 onChange={(e) => setAgain(e.target.value)}
                 autoComplete="new-password"
               />
-              <p className="help">At least 8 characters.</p>
+              <p className="help">{Copy.text("ui.at.least.8.characters")}</p>
               <button type="submit" className="btn-primary block" disabled={busy}>
                 {busy ? "Saving…" : "Save new password"}
               </button>

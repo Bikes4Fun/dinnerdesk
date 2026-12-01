@@ -23,8 +23,8 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
         assert.doesNotMatch(render(false), /Remove Kitchen-tested from Soup/);
         assert.match(render(true), /aria-pressed="true"[^>]*aria-label="Remove from To edit: Soup"/);
         assert.doesNotMatch(render(false), /Remove from To edit: Soup/);
-        assert.equal((render(false).match(/aria-label="Kitchen-tested by Dinnerdesk"/g) || []).length, 1);
-        assert.equal((render(true).match(/aria-label="Kitchen-tested by Dinnerdesk"/g) || []).length, 1);
+        assert.equal((render(false).match(/aria-label="Kitchen-tested by Dinner Desk"/g) || []).length, 1);
+        assert.equal((render(true).match(/aria-label="Kitchen-tested by Dinner Desk"/g) || []).length, 1);
         assert.doesNotMatch(render(false), /photo-reviewed-badge/);
         assert.match(render(false), /recipe-status-line/);
       }
@@ -54,6 +54,16 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
     assert.equal((gallery.match(/<img /g) || []).length, shared.photos.length);
     const noPhoto = renderToStaticMarkup(createElement(RecipeGallery, { recipe: { ...shared, photos: [] }, canEdit: false }));
     assert.doesNotMatch(noPhoto, /Kitchen-tested|Developer tested|reviewed-badge/);
+    const upload = { path: "food/upload.jpg", uploaded: true, credit: "Photo: Guest photographer" };
+    const renderUpload = (canEditCredit) => renderToStaticMarkup(createElement(RecipeGallery, {
+      recipe: { ...shared, photos: [upload] }, canEditCredit,
+    }));
+    assert.doesNotMatch(renderUpload(false), /Save photo credit/);
+    const creditEditor = renderUpload(true);
+    assert.match(creditEditor, />Photo: Deanna, Dinnerdesk developer \(AI-enhanced\)<\/option>/);
+    assert.match(creditEditor, />Photo: Deanna, Dinnerdesk developer<\/option>/);
+    assert.match(creditEditor, /selected="">Other<\/option>/);
+    assert.match(creditEditor, /value="Guest photographer"/);
     for (const reviewed of [false, true]) {
       for (const tested of [false, true]) {
         const recipe = { id: 1, name: "Soup", reviewed,

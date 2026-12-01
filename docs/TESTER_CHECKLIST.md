@@ -22,6 +22,13 @@
 - [ ] Hidden recipes leave normal browsing/search, but existing plans still open them.
   Show to everyone restores them. Deletion review keeps the recipe intact; Keep recipe
   cancels the request. Remove To edit tag clears only that tag.
+- [ ] In Draft recipes, find a hidden recipe and an unfinished private catalog recipe.
+  Open both, then save a new draft with a photo. Reload as an admin and verify the draft
+  persists. As a regular user, verify it stays out of search.
+- [ ] Prioritize cooking on a catalog recipe, then find and remove it in Cook priority.
+- [ ] In Ingredient catalog, add and rename a test item, combine it into an existing item,
+  and search for the old name from Grocery. Remove a test catalog item and check that it
+  leaves the shared pantry choices while personal pantry entries remain available.
 - [ ] Ingredient fixes still appear and link to the in-app recipe when matched. Regular
   users cannot access these controls/lists; another household's private recipes stay private.
 - [ ] Web admin: in Overview, edit recipe fields directly and Save changes. Refresh and
@@ -47,9 +54,9 @@
   thumbnails, even when its photo has no Developer tested metadata. A photo that is also
   tested shows both overlays without adding an image; unchecking review removes only Reviewed.
 
-- [ ] As admin, open a recipe and check Reviewed by Dinnerdesk. Refresh and confirm its
+- [ ] As admin, open a recipe and check Kitchen-tested. Refresh and confirm its
   Reviewed badge on the detail page and recipe cards/search rows on web, iPhone and Android.
-  With iPhone VoiceOver, a reviewed Coming soon tile also announces “Reviewed by Dinnerdesk.”
+  With iPhone VoiceOver, a reviewed Coming soon tile also announces “Kitchen-tested by Dinner Desk.”
 - [ ] As a regular user, see the badge and use the Reviewed filter, including with Favorites;
   there is no review checkbox. Unchecking as admin removes the badge and filtered result.
 - [ ] A copied recipe starts unreviewed. Photo credits and Developer tested photo badges
@@ -206,6 +213,8 @@ iOS and native Android. All checks below remain manual acceptance work.
 - [ ] Web keyboard: Tab through sign-in/reset, recipe creation/editing, Pantry item details,
   Stores & aisles, substitutions, household invites and feedback. Every focused control has
   a visible outline; screenshot upload opens with the keyboard and returns focus on cancel.
+- [ ] In Safari on Mac, drag a screenshot onto Report a bug. Check that the preview appears,
+  the text stays in place, and the screenshot arrives with the report in the admin Inbox.
 - [ ] Web screen reader: fields announce their purpose after typing. Recipe instructions,
   prep toggles, amounts and move actions identify the step. Clicking a visible field label
   focuses its field. Failed sign-in/reset/save errors and successful reset messages announce.

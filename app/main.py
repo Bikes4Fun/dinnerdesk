@@ -19,7 +19,9 @@ from app.auth_routes import router as auth_router
 from app.catalog_sync_routes import router as catalog_sync_router
 from app.assets import food_dir
 from app.db.database import connect, init_db
+from app.ingredient_admin_routes import router as ingredient_admin_router
 from app.perf import server_timing, start_request
+from app.recipe_draft_routes import router as recipe_draft_router
 from app.routes import router, schedule_suggestion_refresh, start_suggestion_refresher
 from app.taste_lab import router as taste_router
 
@@ -37,20 +39,23 @@ def _food_roots() -> list[Path]:
 
 
 def _food_file(name: str) -> Path | None:
-    if not name or name.startswith("."):
+    """Resolve a food photo under the gallery roots. Basename only; no path traversal."""
+    if not name or name.startswith(".") or "/" in name or "\\" in name:
         return None
-    name = name.split("/")[-1].split("\\")[-1]
-    if not name or name.startswith("."):
+    # Path.name strips any accidental directory pieces; require an exact basename match.
+    name = Path(name).name
+    if not name or name.startswith(".") or not photo_allowed(name):
         return None
     for root in _food_roots():
         if not root.is_dir():
             continue
+        root = root.resolve()
         candidate = (root / name).resolve()
         try:
-            candidate.relative_to(root.resolve())
+            candidate.relative_to(root)
         except ValueError:
             continue
-        if not candidate.is_file() or not photo_allowed(name):
+        if not candidate.is_file():
             continue
         head = candidate.read_bytes()[:24]
         if head.startswith(b"version https://git-lfs"):
@@ -88,6 +93,8 @@ def create_app() -> FastAPI:
     app.include_router(taste_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(catalog_sync_router, prefix="/api")
+    app.include_router(recipe_draft_router, prefix="/api")
+    app.include_router(ingredient_admin_router, prefix="/api")
     app.include_router(admin_router)
 
     perf_log = logging.getLogger("dinnerdesk.perf")

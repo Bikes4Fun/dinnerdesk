@@ -269,10 +269,10 @@ display entry and retain tested/AI/shared attribution. The primary path is kept;
 files are unchanged. Deleting that gallery entry removes its duplicate references too,
 so the same photo cannot immediately return under another filename.
 
-Admins can independently mark a visible recipe “Reviewed by Dinnerdesk” on its detail page
+Admins can independently mark a visible recipe Kitchen-tested on its detail page
 on web, iPhone and Android. A checked badge appears on recipe cards, rows and detail pages;
-Recipes search offers a Reviewed filter that combines with other filters. Web admins can
-also toggle review directly on recipe thumbnails beside the plan and favorite controls.
+Recipes search offers a Kitchen-tested filter that combines with other filters. Web admins can
+also toggle it directly on recipe thumbnails beside the plan and favorite controls.
 An admin-only To edit toggle sits beside Review and adds/removes the recipe from the
 existing editing queue. Its saved state is included only in admin recipe-list responses.
 This changes recipe approval only, without uploading or changing any photos. On web it also
@@ -292,6 +292,17 @@ a recipe by cancelling its deletion request. Hidden catalog recipes leave browsi
 suggestions but remain openable from existing plans. Workflow flags are admin-only,
 persist through catalog sync/import, and do not transfer to recipe copies. Private
 recipes in other households never appear in these queues.
+The web-only Draft recipes tab lists hidden catalog entries, unfinished recipes in the
+configured private catalog, and drafts started in the admin panel. Hidden catalog entries
+open the existing recipe editor. The draft editor stores changes and uploads privately in
+PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
+Prioritize cooking adds a recipe to the Cook priority queue for cooking, review, and photos.
+The web admin Ingredient catalog lists the shared pantry and grocery options and ingredient
+names from public recipes. Admins can add an item, rename it, change its pantry section,
+remove it from the shared choices, or combine it into another entry. Combined names resolve
+to the kept entry in grocery search and when grocery lists are built. Recipe ingredient text
+and personal pantry entries retain their original data. Ingredient review still records
+proposed answers independently.
 Admins also edit tags, name, servings, time, ingredients and steps directly in Overview,
 with inline Save changes, Discard changes and Save as copy controls. There is no separate
 admin Edit mode. The gallery and management controls remain available; failed saves keep
@@ -323,9 +334,9 @@ step, and that step's amounts. Kitchen-owned recipes save to their own row.
 ### 6. Grocery list
 
 Built from this plan's meals: one line per item, amounts combined, checked off in the store.
-Chips under the title filter by store (All, then each household store). Sections follow the
-aisle. Each line names the meals that use it. Share is in the header; **+** adds a custom
-line. The Grocery tab badge counts items still to buy.
+Chips under the title filter by store (All, No assigned store, then each household store).
+Sections follow the aisle. Each line names the meals that use it. Share is in the header; **+**
+adds a custom line. The Grocery tab badge counts items still to buy.
 
 ![Grocery list filtered to one store](images/grocery.png)
 
@@ -634,7 +645,7 @@ ingredient words remain readable at accessibility sizes.
 
 ### Recipe instruction attribution and suggestion review (Oct 9)
 
-Recipes with existing Dinnerdesk-authored rewrite provenance, show “Instructions customized by Dinnerdesk” above Cook steps on iPhone and web. The importer retains the original rewrite source. This editorial label does not indicate kitchen testing. Private recipe revisions and original backups stay outside Git; publishing them requires the explicit catalog import.
+Recipes with existing Dinnerdesk-authored rewrite provenance, show “Instructions customized by Dinner Desk” above Cook steps on iPhone and web. The importer retains the original rewrite source. This editorial label does not indicate kitchen testing. Private recipe revisions and original backups stay outside Git; publishing them requires the explicit catalog import.
 
 Suggestion review uses one navigation heading, photo-corner circular swap buttons with recipe-specific accessibility labels, and adjacent approve/suggest-another actions where space permits. All food photos use shared square components with center-cropped fill across iOS, web, and Taste Lab. Photo shape stays square at every meal count and text size. Very short screens, additional meals, and accessibility text can scroll. Clients derive the visible note directly from existing `instructions_source` and `instructions_copied_from_third_party` provenance; there is no additional customization flag in the catalog or API. Improve suggestions is below the actions. The current-plan explanation is retained as a hidden `plan.proposal-keeps-current` tip on web.
 
@@ -711,7 +722,8 @@ recipe action errors remain visible beside the loaded recipe.
 Web recipe editor fields have connected labels and unique IDs per editor. Step instructions,
 prep toggles, amounts and move buttons identify their step. Kitchen amount/store/aisle controls,
 store creation, grocery substitutions and invite links have accessible names. Keyboard focus
-uses an explicit outline; feedback screenshot selection remains keyboard reachable. Sign-in,
+uses an explicit outline. The web feedback form accepts dropped screenshots and keeps
+the file picker keyboard reachable. Sign-in,
 password reset and recipe creation errors are alerts; successful account actions are status messages.
 
 Android shared text fields retain their accessible name after entry, including passwords.

@@ -83,16 +83,16 @@ async function request(path, options = {}) {
     const detail = data && data.detail;
     const usable = typeof detail === "string" && !detail.trim().startsWith("<");
     const messages = {
-      401: "Please sign in again to continue.",
-      403: "You don't have access to this action.",
-      404: "This action is currently unavailable. Please try again later. If it keeps happening, contact Dinnerdesk support.",
-      405: "This action is currently unavailable. Please try again later. If it keeps happening, contact Dinnerdesk support.",
+      401: Copy.text("ui.please.sign.in.again.to"),
+      403: Copy.text("ui.you.dont.have.access.to"),
+      404: Copy.text("ui.this.action.is.currently.unavailable"),
+      405: Copy.text("ui.this.action.is.currently.unavailable"),
     };
     // A server error that explains itself (e.g. email is down) is shown as written.
     const explained = res.status >= 500 && data && typeof data.message === "string" ? data.message : "";
     const message = explained || messages[res.status] || (res.status >= 500
-      ? "The server couldn't complete this action. Please try again shortly."
-      : usable ? detail : "Couldn't complete this action. Please try again.");
+      ? Copy.text("ui.the.server.couldnt.complete.this")
+      : usable ? detail : Copy.text("ui.couldnt.complete.this.action.please"));
     recordError(`${options.method || "GET"} ${path.split("?")[0]} ${res.status}: ${message}`);
     const err = new Error(message);
     err.status = res.status;
@@ -188,14 +188,16 @@ export const api = {
     req(`/api/recipes/${id}/photos`, { method: "POST", body: JSON.stringify({ photo_data }) }),
   setRecipePrimaryPhoto: (id, path) =>
     req(`/api/recipes/${id}/photos/primary`, { method: "PUT", body: JSON.stringify({ path }) }),
+  setRecipePhotoCredit: (id, path, credit) =>
+    req(`/api/recipes/${id}/photos/credit`, { method: "PUT", body: JSON.stringify({ path, credit }) }),
   deleteRecipePhoto: (id, path) =>
     req(`/api/recipes/${id}/photos`, { method: "DELETE", body: JSON.stringify({ path }) }),
   patchRecipe: (id, body) =>
     req(`/api/recipes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   restoreRecipe: (id) => req(`/api/recipes/${id}/edit`, { method: "DELETE" }),
   // Admin: take a catalog recipe out of the app (on) or bring it back. Never deletes it.
-  retireRecipe: (id, on) =>
-    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on }) }),
+  retireRecipe: (id, on, comingSoon = false) =>
+    req(`/api/recipes/${id}/retired`, { method: "PUT", body: JSON.stringify({ on, coming_soon: comingSoon }) }),
   favorite: (id, on) =>
     req(`/api/recipes/${id}/favorite`, { method: "PUT", body: JSON.stringify({ on }) }),
   reviewRecipe: (id, on) =>
@@ -208,6 +210,16 @@ export const api = {
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
   flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  recipeDrafts: () => request("/api/admin/recipe-drafts"),
+  adminIngredients: () => request("/api/admin/ingredients"),
+  saveAdminIngredient: (item, key) => request(key ? `/api/admin/ingredients?key=${encodeURIComponent(key)}` : "/api/admin/ingredients",
+    { method: key ? "PUT" : "POST", body: JSON.stringify(item) }),
+  removeAdminIngredient: (key) => request(`/api/admin/ingredients?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+  combineAdminIngredients: (key, target_key) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
+    { method: "POST", body: JSON.stringify({ target_key }) }),
+  recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
+  saveRecipeDraft: (key, body) =>
+    request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),
   recipeWorkflow: (id, body) =>
     req(`/api/recipes/${id}/workflow`, { method: "PUT", body: JSON.stringify(body) }),
   putIngredientReviewNotes: (groupId, notes) =>

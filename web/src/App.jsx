@@ -1,3 +1,4 @@
+import { Copy } from "./Copy.js";
 import { api } from "./api.js";
 import { CrashNotice, ErrorBoundary } from "./ErrorBoundary.jsx";
 import { Icon } from "./icons.jsx";
@@ -6,6 +7,7 @@ import { About } from "./pages/About.jsx";
 import { AcceptInvite } from "./pages/AcceptInvite.jsx";
 import { Auth } from "./pages/Auth.jsx";
 import { Grocery } from "./pages/Grocery.jsx";
+import { IngredientCatalog } from "./pages/IngredientCatalog.jsx";
 import { IngredientReview } from "./pages/IngredientReview.jsx";
 import { RecipeFlags } from "./pages/RecipeFlags.jsx";
 import { Feedback } from "./pages/Feedback.jsx";
@@ -46,6 +48,7 @@ function parsePath(pathname) {
   if (parts[0] === "prep") return { page: "prep" };
   if (parts[0] === "more") return { page: "more" };
   if (parts[0] === "settings") {
+    if (parts[1] === "ingredient-catalog") return { page: "ingredient-catalog" };
     if (parts[1] === "ingredients") return { page: "ingredient-review" };
     if (parts[1] === "recipe-flags") return { page: "recipe-flags" };
     // The bugs inbox moved into the admin Inbox.
@@ -86,8 +89,6 @@ function isOn(page, key) {
       page === "filters" ||
       page === "social" ||
       page === "newsletter" ||
-      page === "account-security" ||
-      page === "feedback" ||
       page === "taste-lab"
     );
   }
@@ -99,6 +100,7 @@ function isOn(page, key) {
       page === "social" ||
       page === "newsletter" ||
       page === "account-security" ||
+      page === "ingredient-catalog" ||
       page === "ingredient-review" ||
       page === "recipe-flags" ||
       page === "feedback" ||
@@ -288,7 +290,7 @@ export function App() {
 
   useEffect(() => {
     // Wait for the auth status: until it loads, nobody looks like an admin.
-    if (authStatus !== null && !admin && (page === "ingredient-review" || page === "recipe-flags" || page === "admin")) {
+    if (authStatus !== null && !admin && (page === "ingredient-catalog" || page === "ingredient-review" || page === "recipe-flags" || page === "admin")) {
       go("/settings");
     }
   }, [authStatus, admin, page]);
@@ -360,7 +362,7 @@ export function App() {
   return (
     <div className={page === "taste-lab" && !tasteHome ? "app is-taste" : "app"}>
       <aside className="sidebar">
-        <div className="brand">Dinnerdesk</div>
+        <div className="brand">{Copy.text("app.name")}</div>
         <nav className="side-nav">
           <NavLink href="/" navKey="plan" label="Plan" icon="plan" page={page} count={mealCount} />
           <NavLink href="/recipes" navKey="recipes" label="Recipes" icon="recipes" page={page} />
@@ -369,7 +371,7 @@ export function App() {
           <NavLink href="/kitchen" navKey="kitchen" label="My kitchen" icon="kitchen" page={page} />
           <div className="nav-divider" />
           <NavLink href="/settings/account" navKey="account-security" label="Account & security" icon="settings" page={page} />
-          <NavLink href="/settings/feedback" navKey="feedback" label="Report a bug" icon="flag" page={page} />
+          <NavLink href="/settings/feedback" navKey="feedback" label={Copy.text("ui.report.a.bug")} icon="flag" page={page} />
           <NavLink href="/settings" navKey="settings" label="Settings" icon="settings" page={page} />
           <NavLink href="/about" navKey="about" label="About" icon="about" page={page} />
           {admin && <AdminNav page={page} />}
@@ -378,7 +380,7 @@ export function App() {
       <div className="main" key={tabRootVersion}>
         {!authStatus.authenticated && !guestNoticeDismissed && <Notice onDismiss={() => setGuestNoticeDismissed(true)}>Using a guest kitchen. Clearing browser data can lose access. <a href="/login">Sign in or create an account</a> to protect your data.</Notice>}
         {emailNudge(authStatus) && !emailNoticeDismissed && page !== "account-security" && <Notice onDismiss={() => setEmailNoticeDismissed(true)}>
-          {authStatus.has_email || authStatus.recovery_email ? "Your email isn't verified yet, so a password reset can't be sent." : "Your account has no email, so a forgotten password can't be reset."}{" "}
+          {authStatus.has_email || authStatus.recovery_email ? Copy.text("ui.your.email.isnt.verified.yet") : "Your account has no email, so a forgotten password can't be reset."}{" "}
           <a href="/settings/account" onClick={(e) => { e.preventDefault(); go("/settings/account"); }}>{authStatus.has_email || authStatus.recovery_email ? "Verify email" : "Add email"}</a>
         </Notice>}
         <WhatsNew />
@@ -394,6 +396,7 @@ export function App() {
         {page === "about" && <About />}
         {page === "settings" && <Settings />}
         {page === "account-security" && <AccountSecurity />}
+        {page === "ingredient-catalog" && admin && <IngredientCatalog />}
         {page === "ingredient-review" && admin && <IngredientReview />}
         {page === "recipe-flags" && admin && <RecipeFlags />}
         {page === "admin" && admin && <AdminHub />}

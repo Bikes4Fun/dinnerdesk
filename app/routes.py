@@ -16,18 +16,19 @@ import time
 from app.db.database import PgConnection
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.db.catalog import COMING_SOON_MARK, public_recipe_sql
+from app.db.catalog import COMING_SOON_MARK, RETIRED_MARK, public_recipe_sql
 from app.domain.coming_soon import ComingSoon
 from app.domain.catalog_sync import RECIPE_WORKFLOW_FIELDS
 from app.domain.offering import Offering
 from app.perf import Laps
-from app.db.seed import pantry_catalog
+from app.db.ingredient_catalog import PublicIngredients, catalog_key, public_ingredient_aliases
 from app.db.database import ROOT, connect, now, transaction
 from app.assets import catalog_dir, feedback_dir, food_dir
 from app.auth import SESSION_COOKIE, describe_device, session_info
+from app import crash_alerts
 from app.deps import AdminDep, DbDep, HhDep, OptionalAdminDep
 from fractions import Fraction
 
@@ -49,7 +50,7 @@ from app.domain.ingredient_review import (
     save_group_notes,
 )
 from app.domain.ingredients import NEW_AISLES, aisle_for, pantry_key
-from app.domain.pantry_catalog import collapse_catalog_names, ingredient_name, in_grocery_catalog, item_key, preferred_grocery_name
+from app.domain.pantry_catalog import collapse_catalog_names, ingredient_name
 from app.domain.prep import SemanticPrepEngine, step_key, step_sentences
 from app.domain.prep_presentation import PrepMealPresentation, PrepTaskPresentation
 from app.domain.diet_filter import allowed as diet_allowed, blocks_for, matched_words, merge_filters
@@ -63,6 +64,7 @@ from app.taste_lab import SKIP as TASTE_SKIP
 from app.taste_lab import archive_id, household_filters, snapshots_for_accounts
 from app.models import (
     RecipePhotoAdd,
+    RecipePhotoCreditPut,
     RecipePhotoPrimary,
     PrepMissingPut,
     ClientErrorCreate,
@@ -78,8 +80,10 @@ from app.models import (
     PlacementPut,
     DevNotesPut,
     FavoritePut,
+    RecipeVisibilityPut,
     GroceryLineCreate,
     GroceryPatch,
+    GroceryPreferencesPatch,
     HouseholdPut,
     IngredientReviewAnswer,
     IngredientReviewAudit,
@@ -117,6 +121,7 @@ def _aliases(db: PgConnection) -> dict[str, str]:
                 out[ingredient_name(a)] = ingredient_name(row["canonical_name"])
         except json.JSONDecodeError:
             raise
+    out.update(public_ingredient_aliases(db))
     return out
 
 
@@ -129,21 +134,6 @@ def _overrides(db: PgConnection, household_id: int) -> dict[str, str]:
         )
         if r["from_name"] and r["to_name"]
     }
-
-
-def _grocery_name_pool(db: PgConnection, household_id: int) -> list[str]:
-    seen: set[str] = set()
-    names: list[str] = []
-    for raw, _zone in pantry_catalog():
-        name = ingredient_name(raw)
-        if not name:
-            continue
-        key = item_key(name)
-        if key in seen:
-            continue
-        seen.add(key)
-        names.append(name)
-    return names
 
 
 def _placement(db: PgConnection, household_id: int, name: str):
@@ -312,14 +302,14 @@ def _upsert_recipe_edit(
     )
 
 
-def _recipe_visible(row, household_id: int) -> bool:
+def _recipe_visible(row, household_id: int, *, admin: bool = False) -> bool:
     hid = row["household_id"]
     if hid is not None and hid != household_id:
         return False
     if hid is None and Offering.withheld(row["name"] or ""):
         return False
     # Coming soon: shown as a photo in Recipes only; not openable or plannable.
-    if _is_coming_soon(row):
+    if _is_coming_soon(row) and not (admin and ComingSoon.ADMIN_MARK in (row["provenance_json"] or "")):
         return False
     return True
 
@@ -445,7 +435,15 @@ def _recipe_photo_gallery(db: PgConnection, row, *, deduplicate: bool = True) ->
             credit = {"credit": "Imported recipe photo", "source_url": source}
         photos.append({"path": path, "primary": path == primary, "ai": photo_is_ai(path),
                        "shared": photo_is_borrowed(path, archive_id), "tested": photo_is_tested(path), **credit})
-    return unique_gallery(photos) if deduplicate else photos
+    if deduplicate:
+        photos = unique_gallery(photos)
+    credits = provenance.get("uploaded_photo_credits") or {}
+    for photo in photos:
+        if is_uploaded_photo(photo["path"]):
+            photo["uploaded"] = True
+            if owner := credits.get(photo["path"]):
+                photo.update(credit=f"Photo: {owner}", source_url="")
+    return photos
 
 
 def _remember_recipe_photo(db: PgConnection, recipe_id: int, path: str) -> None:
@@ -458,7 +456,7 @@ def _remember_recipe_photo(db: PgConnection, recipe_id: int, path: str) -> None:
 
 def _editable_photo_recipe(db: PgConnection, recipe_id: int, household_id: int, admin):
     row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     if admin is None and row["household_id"] != household_id:
         raise HTTPException(403, {"error": "forbidden", "detail": "admin"})
@@ -505,6 +503,27 @@ def set_recipe_primary_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgCon
     return _recipe_out(db, row, household_id, admin is not None)
 
 
+@router.put("/recipes/{recipe_id}/photos/credit")
+def set_recipe_photo_credit(recipe_id: int, body: RecipePhotoCreditPut, db: PgConnection = DbDep,
+                            household_id: int = HhDep, admin=AdminDep):
+    with transaction(db):
+        row = _editable_photo_recipe(db, recipe_id, household_id, admin)
+        if row["household_id"] is not None or not any(
+            photo["path"] == body.path and photo.get("uploaded") for photo in _recipe_photo_gallery(db, row)
+        ):
+            raise HTTPException(400, "Choose an uploaded photo from this catalog recipe's gallery.")
+        provenance = json.loads(row["provenance_json"] or "{}")
+        credits = provenance.setdefault("uploaded_photo_credits", {})
+        if owner := body.credit.strip():
+            credits[body.path] = owner
+        else:
+            credits.pop(body.path, None)
+        db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
+                   (json.dumps(provenance), now(), recipe_id))
+    row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    return _recipe_out(db, row, household_id, True)
+
+
 def _drop_unused_upload(db: PgConnection, path: str) -> None:
     """Remove an uploaded file once no recipe still shows it. Catalog photos stay on disk."""
     if not is_uploaded_photo(path):
@@ -534,12 +553,17 @@ def delete_recipe_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgConnecti
         for path in removed:
             db.execute("DELETE FROM recipe_photo_gallery WHERE recipe_id = ? AND path = ?", (recipe_id, path))
         catalog_paths = set(catalog_gallery(archive_id_of(row["source_url"], row["slug"])))
-        if row["household_id"] is None and removed & catalog_paths:
+        removed_catalog = removed & catalog_paths if row["household_id"] is None else set()
+        provenance = json.loads(row["provenance_json"] or "{}")
+        credits = provenance.get("uploaded_photo_credits") or {}
+        removed_credits = removed & credits.keys()
+        for path in removed_credits:
+            del credits[path]
+        if removed_catalog:
             # A photo listed in recipe_photos.json would come straight back; remember it's gone.
-            provenance = json.loads(row["provenance_json"] or "{}")
-            provenance["removed_photos"] = sorted(set(provenance.get("removed_photos") or []) | (removed & catalog_paths))
+            provenance["removed_photos"] = sorted(set(provenance.get("removed_photos") or []) | removed_catalog)
+        if removed_credits or removed_catalog:
             db.execute("UPDATE recipes SET provenance_json = ? WHERE id = ?", (json.dumps(provenance), recipe_id))
-            row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
         if _shown_photo(row) in removed:
             remaining = [path for path in paths if path not in removed]
             nxt = remaining[0] if remaining else ""
@@ -548,7 +572,6 @@ def delete_recipe_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgConnecti
                 (nxt, now(), recipe_id),
             )
             if row["household_id"] is None:
-                provenance = json.loads(row["provenance_json"] or "{}")
                 provenance["admin_photo_edited"] = True
                 db.execute(
                     "UPDATE recipes SET provenance_json = ? WHERE id = ?",
@@ -778,16 +801,17 @@ _is_coming_soon = ComingSoon.is_row
 
 
 def _coming_soon_rows(db: PgConnection, q: str = "") -> list:
-    """Catalog recipes waiting for rewritten steps that already have our photo, by name."""
-    sql = ("SELECT r.* FROM recipes r WHERE r.household_id IS NULL AND r.provenance_json LIKE ?"
-           " AND COALESCE(r.photo_path, '') <> ''")
-    args: list = [COMING_SOON_MARK]
+    """Catalog recipes shown as placeholders, ordered by name."""
+    sql = ("SELECT r.* FROM recipes r WHERE r.household_id IS NULL AND r.provenance_json NOT LIKE ?"
+           " AND (r.provenance_json LIKE ? OR r.provenance_json LIKE ?)")
+    args: list = [RETIRED_MARK, COMING_SOON_MARK, ComingSoon.ADMIN_MARK_SQL]
     for tok in (hard_tokens(q) or search_tokens(q)) if q.strip() else []:
         sql += " AND r.name ILIKE ?"
         args.append(f"%{tok}%")
     return [
         r for r in db.execute(sql + " ORDER BY r.name", args).fetchall()
-        if usable_photo(r["photo_path"]) and not Offering.withheld(r["name"] or "")
+        if not Offering.withheld(r["name"] or "")
+        and (ComingSoon.ADMIN_MARK in (r["provenance_json"] or "") or usable_photo(r["photo_path"]))
     ]
 
 
@@ -996,7 +1020,7 @@ def get_recipe(
     admin=OptionalAdminDep,
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     return _recipe_out(db, row, household_id, admin is not None)
 
@@ -1059,7 +1083,7 @@ def put_recipe_workflow(recipe_id: int, body: RecipeWorkflowPut, db: PgConnectio
                         household_id: int = HhDep, _admin=AdminDep):
     with transaction(db):
         row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-        if not row or not _recipe_visible(row, household_id):
+        if not row or not _recipe_visible(row, household_id, admin=True):
             raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
         provenance = json.loads(row["provenance_json"] or "{}")
         for field, value in body.model_dump(exclude_none=True).items():
@@ -1093,23 +1117,24 @@ def put_reviewed(recipe_id: int, body: FavoritePut, db: PgConnection = DbDep,
 @router.put("/recipes/{recipe_id}/retired")
 def put_retired(
     recipe_id: int,
-    body: FavoritePut,
+    body: RecipeVisibilityPut,
     db: PgConnection = DbDep,
     household_id: int = HhDep,
     _admin=AdminDep,  # catalog changes are for the Dinnerdesk admins only
 ):
-    """Remove a catalog recipe from the app, or bring it back. Nothing is deleted: the recipe
-    stays in the database and its file (marked "retired"), plans and favorites that already use
-    it still open it, and no one is offered it again. The catalog sync writes it to the file."""
+    """Change catalog visibility while preserving the recipe and its content."""
     with transaction(db):
         row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
-        if not row or not _recipe_visible(row, household_id):
+        if not row or not _recipe_visible(row, household_id, admin=True):
             raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
         if row["household_id"] is not None:
             raise HTTPException(400, {"error": "bad_request", "detail": "only catalog recipes can be removed from the app"})
         provenance = json.loads(row["provenance_json"] or "{}")
-        provenance["retired"] = bool(body.on)
+        provenance["retired"] = body.on and not body.coming_soon
         provenance["admin_retired_edited"] = True
+        if body.coming_soon or provenance.get("manual_coming_soon"):
+            provenance["manual_coming_soon"] = body.coming_soon
+            provenance["admin_manual_coming_soon_edited"] = True
         db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
                    (json.dumps(provenance), now(), recipe_id))
     _invalidate_all_pools()
@@ -1267,7 +1292,7 @@ def patch_recipe(
     admin=OptionalAdminDep,
 ):
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    if not row or not _recipe_visible(row, household_id):
+    if not row or not _recipe_visible(row, household_id, admin=admin is not None):
         raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
     # A kitchen edits its own recipes; everything else is for the Dinnerdesk admins only.
     if admin is None and (row["household_id"] != household_id or body.as_copy):
@@ -1676,7 +1701,8 @@ def _rebuild_grocery(db: PgConnection, plan_id: int, household_id: int) -> None:
     )
     prev = {r["ingredient_id"]: r for r in prev_rows if r["ingredient_id"] is not None}
     prev.update({r["custom_text"]: r for r in prev_rows})
-    lines = merge_grocery(slot_ings, pantry_have, never, aliases, _overrides(db, household_id))
+    lines = merge_grocery(slot_ings, pantry_have, never, aliases, _overrides(db, household_id),
+                          edited_name=PublicIngredients(db).edited_name)
     hh = db.execute("SELECT prefs_json FROM households WHERE id = ?", (household_id,)).fetchone()
     try:
         hh_prefs = json.loads((hh["prefs_json"] if hh else None) or "{}")
@@ -1885,8 +1911,8 @@ def add_grocery_line(
     name = ingredient_name(body.name)
     if not name:
         raise HTTPException(400, {"error": "bad_request", "detail": "name"})
-    if in_grocery_catalog(name):
-        name = preferred_grocery_name(name)
+    if item := PublicIngredients(db).match(name):
+        name = item["name"]
         iid = _get_or_create_ingredient(db, name)
     else:
         iid = None
@@ -2009,7 +2035,7 @@ def get_pantry(db: PgConnection = DbDep, household_id: int = HhDep):
 @router.get("/pantry/catalog")
 def get_pantry_catalog(db: PgConnection = DbDep, household_id: int = HhDep):
     owned = {
-        item["name"]: item
+        catalog_key(item["name"]): item
         for item in _merge_pantry_rows(
             db.execute(
                 "SELECT * FROM pantry_items WHERE household_id = ?",
@@ -2019,17 +2045,17 @@ def get_pantry_catalog(db: PgConnection = DbDep, household_id: int = HhDep):
     }
     items = []
     seen = set()
-    for name, zone in pantry_catalog():
-        seen.add(name)
-        row = owned.get(name)
+    for entry in PublicIngredients(db).items.values():
+        seen.add(entry["key"])
+        row = owned.get(entry["key"])
         items.append(
             {
                 "id": row["id"] if row else None,
-                "name": name,
+                "name": entry["name"],
                 "have": row["have"] if row else False,
                 "never_shop": row["never_shop"] if row else False,
                 "quantity": row["quantity"] if row else "",
-                "zone": row["zone"] if row else zone,
+                "zone": row["zone"] if row else entry["zone"],
                 "catalog": True,
             }
         )
@@ -2051,7 +2077,7 @@ def list_filter_items(
     words = search_tokens(q)
     if not words:
         return {"items": []}
-    names = set(_grocery_name_pool(db, household_id))
+    names = {entry["name"] for entry in PublicIngredients(db).items.values()}
     names.update(row["canonical_name"] for row in db.execute(
         """SELECT DISTINCT i.canonical_name FROM ingredients i
            JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
@@ -2067,11 +2093,13 @@ def list_grocery_items(
     db: PgConnection = DbDep,
     household_id: int = HhDep,
 ):
-    pool = _grocery_name_pool(db, household_id)
-    hits, note = search_grocery_names(pool, q, limit=limit)
+    catalog = PublicIngredients(db)
+    pool = [entry["name"] for entry in catalog.items.values()]
+    alias = catalog.target(q)
+    hits, note = search_grocery_names(pool, alias or q, limit=limit)
     typed = q.strip()
     lower_hits = {n.lower() for n in hits}
-    custom = typed if typed and typed.lower() not in lower_hits else ""
+    custom = typed if typed and typed.lower() not in lower_hits and (not alias or alias.lower() not in lower_hits) else ""
     return {"items": [{"name": n} for n in hits], "note": note, "custom": custom}
 
 
@@ -2639,11 +2667,20 @@ def get_household_row(db: PgConnection = DbDep, household_id: int = HhDep):
     row = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
     if not row:
         raise HTTPException(404, {"error": "not_found", "detail": "household"})
-    try:
-        prefs = json.loads(row["prefs_json"] or "{}")
-    except json.JSONDecodeError:
-        raise
+    return _household_out(row)
+
+
+def _grocery_revisions(grocery: dict) -> dict[str, str]:
+    return {
+        key: hashlib.sha256(json.dumps(grocery.get(key), sort_keys=True).encode()).hexdigest()
+        for key in ("stores", "aisles")
+    }
+
+
+def _household_out(row) -> dict:
+    prefs = json.loads(row["prefs_json"] or "{}")
     grocery = prefs.get("grocery")
+    revisions = _grocery_revisions(grocery if isinstance(grocery, dict) else {})
     aisles = grocery.get("aisles") if isinstance(grocery, dict) else None
     if isinstance(aisles, list) and aisles:
         existing = {aisle.get("id") for aisle in aisles if isinstance(aisle, dict)}
@@ -2656,7 +2693,7 @@ def get_household_row(db: PgConnection = DbDep, household_id: int = HhDep):
             len(aisles),
         )
         aisles[other_index:other_index] = missing
-    return {"id": row["id"], "name": row["name"], "prefs": prefs}
+    return {"id": row["id"], "name": row["name"], "prefs": prefs, "grocery_revisions": revisions}
 
 
 # "Download my data" (#64): every table that holds this household's own data. Catalog
@@ -2756,6 +2793,49 @@ def export_household(request: Request, db: PgConnection = DbDep, household_id: i
         data, headers={"Content-Disposition": f'attachment; filename="dinnerdesk-data-{date.today().isoformat()}.json"'})
 
 
+def _lock_household_preferences(db: PgConnection, household_id: int):
+    row = db.execute("SELECT * FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, {"error": "not_found", "detail": "household"})
+    return row
+
+
+def _clear_removed_stores(db: PgConnection, household_id: int, removed_stores: set[str]) -> None:
+    for store_id in removed_stores:
+        db.execute("UPDATE grocery_places SET store = '' WHERE household_id = ? AND store = ?", (household_id, store_id))
+        db.execute("UPDATE grocery_lines SET store = '' WHERE store = ? AND plan_id IN (SELECT id FROM plans WHERE household_id = ?)", (store_id, household_id))
+
+
+@router.patch("/household/grocery")
+def patch_grocery_preferences(
+    body: GroceryPreferencesPatch,
+    db: PgConnection = DbDep,
+    household_id: int = HhDep,
+):
+    household_filters(db, household_id)
+    with transaction(db):
+        row = _lock_household_preferences(db, household_id)
+        prefs = json.loads(row["prefs_json"] or "{}")
+        grocery = prefs.get("grocery")
+        if not isinstance(grocery, dict):
+            grocery = {}
+        revisions = _grocery_revisions(grocery)
+        if any(revisions[key] != expected for key, expected in body.expected_revisions.items()):
+            raise HTTPException(409, {"error": "grocery_preferences_changed", "household": _household_out(row)})
+        changes = body.model_dump(exclude_unset=True, exclude={"expected_revisions"})
+        if "stores" in changes:
+            previous = {store["id"] for store in grocery.get("stores", [])}
+            current = {store["id"] for store in changes["stores"]}
+            _clear_removed_stores(db, household_id, previous - current)
+        grocery.update(changes)
+        prefs["grocery"] = grocery
+        saved = db.execute(
+            "UPDATE households SET prefs_json = ? WHERE id = ? RETURNING id, name, prefs_json",
+            (json.dumps(prefs), household_id),
+        ).fetchone()
+    return _household_out(saved)
+
+
 @router.put("/household")
 def put_household(
     body: HouseholdPut,
@@ -2764,43 +2844,36 @@ def put_household(
 ):
     # Fold old Taste Lab filters in before this save, so a later read can't add them back on top.
     household_filters(db, household_id)
-    row = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
-    if not row:
-        raise HTTPException(404, {"error": "not_found", "detail": "household"})
-    try:
-        prefs = json.loads(row["prefs_json"] or "{}")
-    except json.JSONDecodeError:
-        raise
-    removed_stores = set()
-    if body.prefs is not None:
-        grocery = body.prefs.get("grocery")
-        if isinstance(grocery, dict) and "stores" in grocery:
-            previous = {store["id"] for store in prefs.get("grocery", {}).get("stores", [])}
-            current = {store["id"] for store in grocery["stores"]}
-            removed_stores = previous - current
-        saved_filters = prefs.get("filters")
-        # Resending the saved value (e.g. a screen that writes every pref back) must not re-tick
-        # pantry items the user has unchecked since (#172); only a real change touches the list.
-        auto_check_changed = (
-            "pantry_auto_check" in body.prefs
-            and bool(body.prefs["pantry_auto_check"]) != bool(prefs.get("pantry_auto_check"))
-        )
-        prefs.update(body.prefs)
-        if isinstance(body.prefs.get("filters"), dict):
-            # Settings, the tour and Taste Lab each send only what they show; merge so one
-            # screen can't wipe another's choices. Diets rule each other out; "none" isn't an avoid.
-            prefs["filters"] = merge_filters(saved_filters, body.prefs["filters"])
-    else:
-        auto_check_changed = False
-    name = body.name.strip() if body.name else row["name"]
     with transaction(db):
+        row = _lock_household_preferences(db, household_id)
+        prefs = json.loads(row["prefs_json"] or "{}")
+        removed_stores = set()
+        if body.prefs is not None:
+            grocery = body.prefs.get("grocery")
+            if isinstance(grocery, dict) and "stores" in grocery:
+                previous = {store["id"] for store in prefs.get("grocery", {}).get("stores", [])}
+                current = {store["id"] for store in grocery["stores"]}
+                removed_stores = previous - current
+            saved_filters = prefs.get("filters")
+            # Resending the saved value (e.g. a screen that writes every pref back) must not re-tick
+            # pantry items the user has unchecked since (#172); only a real change touches the list.
+            auto_check_changed = (
+                "pantry_auto_check" in body.prefs
+                and bool(body.prefs["pantry_auto_check"]) != bool(prefs.get("pantry_auto_check"))
+            )
+            prefs.update(body.prefs)
+            if isinstance(body.prefs.get("filters"), dict):
+                # Settings, the tour and Taste Lab each send only what they show; merge so one
+                # screen can't wipe another's choices. Diets rule each other out; "none" isn't an avoid.
+                prefs["filters"] = merge_filters(saved_filters, body.prefs["filters"])
+        else:
+            auto_check_changed = False
+        name = body.name.strip() if body.name else row["name"]
         db.execute(
             "UPDATE households SET name = ?, prefs_json = ? WHERE id = ?",
             (name, json.dumps(prefs), household_id),
         )
-        for store_id in removed_stores:
-            db.execute("UPDATE grocery_places SET store = '' WHERE household_id = ? AND store = ?", (household_id, store_id))
-            db.execute("UPDATE grocery_lines SET store = '' WHERE store = ? AND plan_id IN (SELECT id FROM plans WHERE household_id = ?)", (store_id, household_id))
+        _clear_removed_stores(db, household_id, removed_stores)
         if auto_check_changed:
             # Turning the switch on or off checks or unchecks pantry items on this week's list.
             plan_id = _plan_id_for_household(db, household_id)
@@ -2860,8 +2933,8 @@ def _sender(request: Request, db: PgConnection, household_id: int) -> dict:
 
 
 @router.post("/client-errors")
-def report_client_error(body: ClientErrorCreate, request: Request, db: PgConnection = DbDep,
-                        household_id: int = HhDep):
+def report_client_error(body: ClientErrorCreate, request: Request, background: BackgroundTasks,
+                        db: PgConnection = DbDep, household_id: int = HhDep):
     """A crash the app caught in someone's browser. It goes to the Inbox so the person sees a
     plain apology instead of the error, and so nobody has to report it by hand.
 
@@ -2894,6 +2967,9 @@ def report_client_error(body: ClientErrorCreate, request: Request, db: PgConnect
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (household_id, snapshot.get("user_id"), message, screen, json.dumps(snapshot), stamp, stamp),
             )
+        email_count = crash_alerts.due(db, message, screen)
+    if email_count is not None:
+        background.add_task(crash_alerts.send, message, screen, email_count, snapshot.get("device") or "")
     return {"ok": True}
 
 
@@ -3158,15 +3234,16 @@ def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _ad
     rows = collect_flagged_recipes(ROOT)
     save_flagged_recipes(ROOT, rows)
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
-    queues = {"to_edit": [], "hidden": [], "delete_requested": []}
+    queues = {"to_edit": [], "cook_priority": [], "hidden": [], "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
         "SELECT id, name, household_id, provenance_json FROM recipes "
         "WHERE household_id IS NULL OR household_id = ? ORDER BY name, id", (household_id,)
     ):
         provenance = json.loads(recipe["provenance_json"] or "{}")
         item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None}
-        for queue, field in (("to_edit", "to_edit"), ("hidden", "retired"), ("delete_requested", "delete_requested")):
-            if provenance.get(field) is True and (queue != "hidden" or item["catalog"]):
+        for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"), ("hidden", "retired"),
+                             ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
+            if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)
     grouped: dict[str, list[dict]] = {}
     for row in rows:
@@ -3784,7 +3861,7 @@ def create_plan(body: PlanCreate, db: PgConnection = DbDep, household_id: int = 
         if not picked:
             raise HTTPException(409, "No matching suggestions. Loosen Settings → Filters or choose meals yourself.")
     with transaction(db):
-        db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+        db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
         if not body.draft and not picked:
             db.execute("UPDATE plans SET status = 'history' WHERE household_id = ? AND status = 'active'", (household_id,))
         cur = db.execute("INSERT INTO plans (household_id, start_date, days, title, created_at, status) VALUES (?, ?, ?, ?, ?, ?)",
@@ -3844,7 +3921,7 @@ def decide_suggestion(plan_id: int, decision: str, db: PgConnection = DbDep, hou
     if decision not in {"approve", "decline"}:
         raise HTTPException(400, "Unknown decision")
     with transaction(db):
-        db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+        db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
         plan = _plan_out(db, plan_id, household_id)
         if plan["status"] != "suggested":
             raise HTTPException(409, "This suggestion has already been reviewed")
@@ -3865,7 +3942,7 @@ def decide_suggestion(plan_id: int, decision: str, db: PgConnection = DbDep, hou
 @router.post("/plans/{plan_id}/swap/{slot_id}")
 def swap_suggestion(plan_id: int, slot_id: int, body: SuggestionSwap | None = None, db: PgConnection = DbDep, household_id: int = HhDep):
     with transaction(db):
-        db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+        db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
         plan = _plan_out(db, plan_id, household_id)
         if plan["status"] != "suggested":
             raise HTTPException(409, "Review a suggested plan to swap meals")
@@ -3940,7 +4017,7 @@ def _fresh_suggestion(db: PgConnection, household_id: int) -> int | None:
         stale = [s for s in plan["slots"] if s["recipe_id"] not in kept]
         picked, _, reasons, context, stamp, spares = _rank_proposal(db, household_id, len(stale), kept, current_ids, plan_id)
         with transaction(db):
-            db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+            db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
             now_row = db.execute("SELECT status, suggestion_json FROM plans WHERE id = ?", (plan_id,)).fetchone()
             if not now_row or now_row["status"] != "suggested" or now_row["suggestion_json"] != raw:
                 return plan_id  # reviewed, swapped or resized mid-rank; that change wins
@@ -4039,7 +4116,7 @@ def recipe_suggestions(db: PgConnection = DbDep, household_id: int = HhDep):
 @router.post("/plans/{plan_id}/resize")
 def resize_suggestion(plan_id: int, body: SuggestionResize, db: PgConnection = DbDep, household_id: int = HhDep):
     with transaction(db):
-        db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+        db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
         plan = _plan_out(db, plan_id, household_id)
         if plan["status"] != "suggested":
             raise HTTPException(409, "This plan has already been reviewed")
@@ -4083,7 +4160,7 @@ def suggestion_capabilities(household_id: int = HhDep):
 @router.delete("/plans/{plan_id}")
 def delete_saved_plan(plan_id: int, db: PgConnection = DbDep, household_id: int = HhDep):
     with transaction(db):
-        db.execute("SELECT id FROM households WHERE id = ? FOR UPDATE", (household_id,)).fetchone()
+        db.execute("SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE", (household_id,)).fetchone()
         plan = _plan_out(db, plan_id, household_id)
         if plan["status"] == "active":
             raise HTTPException(409, "Your current plan cannot be deleted. Start another plan first.")
