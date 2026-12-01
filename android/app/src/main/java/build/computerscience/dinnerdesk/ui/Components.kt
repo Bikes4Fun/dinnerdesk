@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -101,12 +102,42 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import build.computerscience.dinnerdesk.data.Api
 import build.computerscience.dinnerdesk.data.Copy
 import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.launch
+
+/** Keep action labels at their natural width, then stack when the row cannot fit. */
+@Composable
+fun AdaptiveActions(modifier: Modifier = Modifier, spacing: Dp = 20.dp, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier) { children, constraints ->
+        val gap = spacing.roundToPx()
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val items = children.map { it.measure(childConstraints) }
+        val rowWidth = items.sumOf { it.width } + gap * (items.size - 1).coerceAtLeast(0)
+        val stacked = rowWidth > constraints.maxWidth
+        val maxHeight = items.maxOfOrNull { it.height } ?: 0
+        val width = constraints.constrainWidth(if (stacked) items.maxOf { it.width } else rowWidth)
+        val height = constraints.constrainHeight(if (stacked) items.sumOf { it.height } else maxHeight)
+        layout(width, height) {
+            var x = (width - rowWidth) / 2
+            var y = 0
+            items.forEach { item ->
+                if (stacked) {
+                    item.placeRelative((width - item.width) / 2, y)
+                    y += item.height
+                } else {
+                    item.placeRelative(x, (height - item.height) / 2)
+                    x += item.width + gap
+                }
+            }
+        }
+    }
+}
 
 // Shared building blocks. Each mirrors a SwiftUI view of the same name in ios/dinnerdesk.
 

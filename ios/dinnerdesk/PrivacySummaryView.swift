@@ -78,6 +78,10 @@ struct PrivacySummaryView: View {
           + Text(Copy.text("privacy.short.keep.3.note")).foregroundColor(Theme.muted))
         bullet(Text(Copy.text("privacy.short.keep.4")))
       }
+      Text(Copy.text("privacy.keep.use"))
+        .font(Theme.subtitle)
+        .foregroundStyle(Theme.muted)
+        .fixedSize(horizontal: false, vertical: true)
       HouseholdSharingNote()
       header("privacy.short.never.title")
       Text(Copy.text("privacy.short.never"))

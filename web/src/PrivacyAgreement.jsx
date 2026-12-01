@@ -46,7 +46,7 @@ export function PrivacyAgreement({ signedIn, onAgreed }) {
             {Copy.text("privacy.agree.button")}
           </button>
           <p className="help privacy-fine">{Copy.text("privacy.agree.fine")}</p>
-          <div className="privacy-links">
+          <div className="privacy-links adaptive-actions">
             <button type="button" className="text-link" onClick={() => go("/privacy")}>
               {Copy.text("privacy.link")}
             </button>

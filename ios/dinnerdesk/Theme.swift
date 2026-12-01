@@ -1,6 +1,21 @@
 import CoreText
 import SwiftUI
 
+/// Keep action labels at their natural width, then stack when the row cannot fit.
+struct AdaptiveActions<Content: View>: View {
+  var spacing: CGFloat = 20
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: spacing, content: content)
+        .fixedSize(horizontal: true, vertical: false)
+      VStack(spacing: 0, content: content)
+        .multilineTextAlignment(.center)
+    }
+  }
+}
+
 /// One look for the whole app: warm background, aubergine for dominant actions and
 /// primary text, deep coral for link/text actions, and subtle tints for specialized UI states.
 ///

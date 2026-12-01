@@ -109,7 +109,7 @@
   "privacy.agree.button": "I understand, continue",
   "privacy.agree.fine": "By continuing, you agree to the Privacy Policy.",
   "privacy.agree.read": "Read the full privacy page",
-  "privacy.signup.checkbox": "I agree to the Privacy Policy, and that what I share (likes, ratings, recipes) improves meal suggestions.",
+  "privacy.signup.checkbox": "I agree to the Privacy Policy. What I share, like likes, ratings and recipes, helps improve meal suggestions and {app}.",
   "privacy.signup.needed": "Tick the box above to continue.",
   "privacy.tastelab.note": "We save your likes and dislikes to shape your meal suggestions. Nothing else.",
   "privacy.tastelab.link": "See what we keep",

@@ -57,7 +57,7 @@ struct PrivacyAgreementView: View {
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity)
 
-        HStack(spacing: 20) {
+        AdaptiveActions {
           Button(Copy.text("privacy.link")) { showPrivacy = true }
             .frame(minHeight: 44)
           if !signedIn {
