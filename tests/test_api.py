@@ -1665,7 +1665,47 @@ def test_photo_updates_require_admin(tmp_path, monkeypatch):
     monkeypatch.setenv('FOOD_DIR', str(tmp_path))
     with _client(tmp_path, admin=False) as client:
         assert client.patch('/api/recipes/1', json={'photo_data': _upload_photo_data()}).status_code == 403
+        assert client.put('/api/recipes/1/photos/credit', json={'path': 'food/soup.jpg', 'credit': 'Other'}).status_code == 403
     assert not list(tmp_path.iterdir())
+
+
+def test_admin_photo_credits_are_per_upload_and_survive_catalog_import(tmp_path, monkeypatch):
+    from app.db.catalog import upsert_catalog_recipe
+    from app.deps import optional_admin
+
+    monkeypatch.setenv('FOOD_DIR', str(tmp_path))
+    with _client(tmp_path) as client:
+        photos_url = '/api/recipes/1/photos'
+        first = client.post(photos_url, json={'photo_data': _upload_photo_data("red")}).json()['photos'][-1]
+        gallery = client.post(photos_url, json={'photo_data': _upload_photo_data("blue")}).json()['photos']
+        second = next(photo for photo in gallery if photo.get('uploaded') and photo['path'] != first['path'])
+        assert first['uploaded'] and second['uploaded']
+        credit_url = f'{photos_url}/credit'
+        assert client.put(credit_url, json={'path': 'food/soup.jpg', 'credit': 'Other'}).status_code == 400
+        assert client.put(credit_url, json={'path': first['path'], 'credit': 'Deanna, Dinnerdesk developer (AI-enhanced)'}).status_code == 200
+        assert client.put(credit_url, json={'path': second['path'], 'credit': '  Guest photographer  '}).status_code == 200
+        assert client.put(f'{photos_url}/primary', json={'path': second['path']}).status_code == 200
+
+        with connect() as db:
+            upsert_catalog_recipe(db, {'slug': 'soup', 'name': 'Soup', 'servings': 4, 'photo_path': 'food/soup.jpg',
+                                       'instructions_copied_from_third_party': False}, {})
+            db.commit()
+        admin = client.app.dependency_overrides.pop(optional_admin)
+        try:
+            photos = {p['path']: p for p in client.get('/api/recipes/1').json()['photos']}
+        finally:
+            client.app.dependency_overrides[optional_admin] = admin
+        assert photos[first['path']]['credit'] == 'Photo: Deanna, Dinnerdesk developer (AI-enhanced)'
+        assert photos[second['path']]['credit'] == 'Photo: Guest photographer'
+        assert photos[second['path']]['primary']
+        assert not photos[first['path']]['ai']
+
+        cleared = client.put(credit_url, json={'path': second['path'], 'credit': ''}).json()
+        assert cleared['photos'][0]['credit'] == 'Photo uploaded to Dinnerdesk'
+        assert client.request('DELETE', photos_url, json={'path': first['path']}).status_code == 200
+        with connect() as db:
+            flags = json.loads(db.execute("SELECT provenance_json FROM recipes WHERE id = 1").fetchone()["provenance_json"])
+        assert not flags.get('uploaded_photo_credits')
 
 
 def test_fill_plan_uses_edited_ingredients_and_excludes_kept_recipes(tmp_path, monkeypatch):
@@ -2558,7 +2598,9 @@ def test_recipe_gallery_keeps_original_and_selects_primary(tmp_path, monkeypatch
         assert selected.status_code == 200
         detail = client.get('/api/recipes/1').json()
         assert detail['photo_path'] == upload
-        assert detail['photos'][0] == {'path': upload, 'primary': True, 'ai': False, 'shared': False, 'tested': False, 'credit': 'Photo uploaded to Dinnerdesk', 'source_url': ''}
+        assert detail['photos'][0] == {'path': upload, 'primary': True, 'ai': False, 'shared': False,
+                                       'tested': False, 'credit': 'Photo uploaded to Dinnerdesk',
+                                       'source_url': '', 'uploaded': True}
         assert sum(p['primary'] for p in detail['photos']) == 1
         assert original in {p['path'] for p in detail['photos']}
         card = next(r for r in client.get('/api/recipes').json()['recipes'] if r['id'] == 1)

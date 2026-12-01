@@ -4,7 +4,12 @@ import { api } from "./api.js";
 import { Tip } from "./Tip.jsx";
 import { Copy } from "./Copy.js";
 
-export function RecipeGallery({ recipe, canEdit, onChange }) {
+const CREDIT_PRESETS = [
+  "Deanna, Dinnerdesk developer (AI-enhanced)",
+  "Deanna, Dinnerdesk developer",
+];
+
+export function RecipeGallery({ recipe, canEdit, canEditCredit, onChange }) {
   const photos = recipe.photos ?? (recipe.photo_path ? [{ path: recipe.photo_path, primary: true, ai: recipe.photo_ai, shared: recipe.photo_shared }] : []);
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -83,6 +88,17 @@ export function RecipeGallery({ recipe, canEdit, onChange }) {
     finally { setBusy(false); }
   }
 
+  async function saveCredit(path, credit) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      onChange(await api.setRecipePhotoCredit(recipe.id, path, credit));
+      setNotice("Photo credit saved.");
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
   return (
     <section className="recipe-gallery" aria-label="Recipe photos">
       {photos.length > 0 && <>
@@ -102,6 +118,9 @@ export function RecipeGallery({ recipe, canEdit, onChange }) {
           {canEdit && photo && !photo.primary && <button type="button" className="text-link" disabled={busy} onClick={primary}>{Copy.text("ui.make.primary")}</button>}
           {canEdit && photo && <button type="button" className="text-link" disabled={busy} onClick={remove}>{Copy.text("ui.delete.photo")}</button>}
         </div>
+        {canEditCredit && photo?.uploaded && (
+          <PhotoCreditEditor key={photo.path} photo={photo} busy={busy} onSave={saveCredit} />
+        )}
         {photo?.ai && <Tip id="recipes.ai-photo" className="ai-photo-tip">This photo was made with AI. It shows the kind of dish, not this exact recipe.</Tip>}
         {!photo?.ai && photo?.shared && <Tip id="recipes.shared-photo" className="ai-photo-tip">This photo is from a similar recipe, so it may not match this one exactly.</Tip>}
       </>}
@@ -116,6 +135,35 @@ export function RecipeGallery({ recipe, canEdit, onChange }) {
   );
 }
 
+function PhotoCreditEditor({ photo, busy, onSave }) {
+  const saved = photo.credit?.startsWith("Photo: ") ? photo.credit.slice("Photo: ".length) : "";
+  const [choice, setChoice] = useState(saved && !CREDIT_PRESETS.includes(saved) ? "other" : saved);
+  const [other, setOther] = useState(choice === "other" ? saved : "");
+  const credit = choice === "other" ? other.trim() : choice;
+  return (
+    <form className="recipe-inline-actions" onSubmit={event => {
+      event.preventDefault();
+      onSave(photo.path, credit);
+    }}>
+      <label>Photo credit{" "}
+        <select value={choice} disabled={busy} onChange={event => setChoice(event.target.value)}>
+          <option value="">Photo uploaded to Dinnerdesk</option>
+          {CREDIT_PRESETS.map(preset => <option key={preset} value={preset}>Photo: {preset}</option>)}
+          <option value="other">Other</option>
+        </select>
+      </label>
+      {choice === "other" && (
+        <label>Custom photo credit{" "}
+          <input className="field" value={other} maxLength={200} required disabled={busy}
+            onChange={event => setOther(event.target.value)} />
+        </label>
+      )}
+      <button type="submit" className="btn-secondary" disabled={busy || credit === saved || (choice === "other" && !credit)}>
+        Save photo credit
+      </button>
+    </form>
+  );
+}
 
 function PhotoCredit({ photo }) {
   const [open, setOpen] = useState(false);

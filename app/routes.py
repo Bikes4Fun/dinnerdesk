@@ -64,6 +64,7 @@ from app.taste_lab import SKIP as TASTE_SKIP
 from app.taste_lab import archive_id, household_filters, snapshots_for_accounts
 from app.models import (
     RecipePhotoAdd,
+    RecipePhotoCreditPut,
     RecipePhotoPrimary,
     PrepMissingPut,
     ClientErrorCreate,
@@ -448,7 +449,15 @@ def _recipe_photo_gallery(db: PgConnection, row, *, deduplicate: bool = True) ->
             credit = {"credit": "Imported recipe photo", "source_url": source}
         photos.append({"path": path, "primary": path == primary, "ai": photo_is_ai(path),
                        "shared": photo_is_borrowed(path, archive_id), "tested": photo_is_tested(path), **credit})
-    return unique_gallery(photos) if deduplicate else photos
+    if deduplicate:
+        photos = unique_gallery(photos)
+    credits = provenance.get("uploaded_photo_credits") or {}
+    for photo in photos:
+        if is_uploaded_photo(photo["path"]):
+            photo["uploaded"] = True
+            if owner := credits.get(photo["path"]):
+                photo.update(credit=f"Photo: {owner}", source_url="")
+    return photos
 
 
 def _remember_recipe_photo(db: PgConnection, recipe_id: int, path: str) -> None:
@@ -508,6 +517,27 @@ def set_recipe_primary_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgCon
     return _recipe_out(db, row, household_id, admin is not None)
 
 
+@router.put("/recipes/{recipe_id}/photos/credit")
+def set_recipe_photo_credit(recipe_id: int, body: RecipePhotoCreditPut, db: PgConnection = DbDep,
+                            household_id: int = HhDep, admin=AdminDep):
+    with transaction(db):
+        row = _editable_photo_recipe(db, recipe_id, household_id, admin)
+        if row["household_id"] is not None or not any(
+            photo["path"] == body.path and photo.get("uploaded") for photo in _recipe_photo_gallery(db, row)
+        ):
+            raise HTTPException(400, "Choose an uploaded photo from this catalog recipe's gallery.")
+        provenance = json.loads(row["provenance_json"] or "{}")
+        credits = provenance.setdefault("uploaded_photo_credits", {})
+        if owner := body.credit.strip():
+            credits[body.path] = owner
+        else:
+            credits.pop(body.path, None)
+        db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
+                   (json.dumps(provenance), now(), recipe_id))
+    row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    return _recipe_out(db, row, household_id, True)
+
+
 def _drop_unused_upload(db: PgConnection, path: str) -> None:
     """Remove an uploaded file once no recipe still shows it. Catalog photos stay on disk."""
     if not is_uploaded_photo(path):
@@ -537,12 +567,17 @@ def delete_recipe_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgConnecti
         for path in removed:
             db.execute("DELETE FROM recipe_photo_gallery WHERE recipe_id = ? AND path = ?", (recipe_id, path))
         catalog_paths = set(catalog_gallery(archive_id_of(row["source_url"], row["slug"])))
-        if row["household_id"] is None and removed & catalog_paths:
+        removed_catalog = removed & catalog_paths if row["household_id"] is None else set()
+        provenance = json.loads(row["provenance_json"] or "{}")
+        credits = provenance.get("uploaded_photo_credits") or {}
+        removed_credits = removed & credits.keys()
+        for path in removed_credits:
+            del credits[path]
+        if removed_catalog:
             # A photo listed in recipe_photos.json would come straight back; remember it's gone.
-            provenance = json.loads(row["provenance_json"] or "{}")
-            provenance["removed_photos"] = sorted(set(provenance.get("removed_photos") or []) | (removed & catalog_paths))
+            provenance["removed_photos"] = sorted(set(provenance.get("removed_photos") or []) | removed_catalog)
+        if removed_credits or removed_catalog:
             db.execute("UPDATE recipes SET provenance_json = ? WHERE id = ?", (json.dumps(provenance), recipe_id))
-            row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
         if _shown_photo(row) in removed:
             remaining = [path for path in paths if path not in removed]
             nxt = remaining[0] if remaining else ""
@@ -551,7 +586,6 @@ def delete_recipe_photo(recipe_id: int, body: RecipePhotoPrimary, db: PgConnecti
                 (nxt, now(), recipe_id),
             )
             if row["household_id"] is None:
-                provenance = json.loads(row["provenance_json"] or "{}")
                 provenance["admin_photo_edited"] = True
                 db.execute(
                     "UPDATE recipes SET provenance_json = ? WHERE id = ?",

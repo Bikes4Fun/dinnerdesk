@@ -57,6 +57,10 @@ class RecipePhotoPrimary(BaseModel):
     path: str = Field(min_length=1, max_length=2000)
 
 
+class RecipePhotoCreditPut(RecipePhotoPrimary):
+    credit: str = Field(max_length=200)
+
+
 class FavoritePut(BaseModel):
     on: bool
 

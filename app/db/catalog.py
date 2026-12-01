@@ -258,7 +258,7 @@ def upsert_catalog_recipe(conn, data: dict, aliases: dict[str, str], report: dic
     existing = conn.execute(
         """SELECT id, name, servings, cooking_minutes, instructions_json, cookware_json,
                   photo_path, provenance_json
-           FROM recipes WHERE household_id IS NULL AND slug = ?""",
+           FROM recipes WHERE household_id IS NULL AND slug = ? FOR UPDATE""",
         (slug,),
     ).fetchone()
     if existing:
@@ -322,6 +322,8 @@ def upsert_catalog_recipe(conn, data: dict, aliases: dict[str, str], report: dic
         removed = [p for p in flags.get("removed_photos") or [] if p in listed]
         if removed:
             incoming_provenance["removed_photos"] = removed
+        if flags.get("uploaded_photo_credits"):
+            incoming_provenance["uploaded_photo_credits"] = flags["uploaded_photo_credits"]
         provenance = json.dumps(incoming_provenance)
         photo = existing["photo_path"] if keep_primary or is_uploaded_photo(existing["photo_path"]) else incoming_photo
         if keep_content:

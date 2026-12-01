@@ -188,6 +188,8 @@ export const api = {
     req(`/api/recipes/${id}/photos`, { method: "POST", body: JSON.stringify({ photo_data }) }),
   setRecipePrimaryPhoto: (id, path) =>
     req(`/api/recipes/${id}/photos/primary`, { method: "PUT", body: JSON.stringify({ path }) }),
+  setRecipePhotoCredit: (id, path, credit) =>
+    req(`/api/recipes/${id}/photos/credit`, { method: "PUT", body: JSON.stringify({ path, credit }) }),
   deleteRecipePhoto: (id, path) =>
     req(`/api/recipes/${id}/photos`, { method: "DELETE", body: JSON.stringify({ path }) }),
   patchRecipe: (id, body) =>

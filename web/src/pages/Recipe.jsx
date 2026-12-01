@@ -616,7 +616,7 @@ export function Recipe({ id }) {
                 </fieldset>
               )}
           {admin && !editing && tab === "overview" && (
-            <RecipeGallery recipe={recipe} canEdit={canEdit} onChange={setRecipe} />
+            <RecipeGallery recipe={recipe} canEdit={canEdit} canEditCredit={recipe.catalog} onChange={setRecipe} />
           )}
           {(editing || (admin && tab === "overview")) && canEdit ? (
             <form id="recipe-edit" onSubmit={saveEdit}>
@@ -660,7 +660,7 @@ export function Recipe({ id }) {
             <>
               {(tab === "overview" || both) && (
                 <>
-                  <RecipeGallery recipe={recipe} canEdit={canEdit} onChange={setRecipe} />
+                  <RecipeGallery recipe={recipe} canEdit={canEdit} canEditCredit={admin && recipe.catalog} onChange={setRecipe} />
                   {tab === "overview" && <>
                   <ServingsMeta />
                   {recipe.tags.length > 0 && (
