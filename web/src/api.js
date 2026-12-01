@@ -1,4 +1,5 @@
 import { recordError, trail } from "./trail.js";
+import { Copy } from "./Copy.js";
 
 // Copies of recent answers, so screens still show something on a weak or no connection (like
 // the iPhone's ResponseCache). Only a fallback: the network is always tried first. Kept per
@@ -230,7 +231,9 @@ export const api = {
       body: JSON.stringify({ resolution }),
     }),
   household: () => req("/api/household"),
-  agreeToPrivacy: () => req("/api/privacy/agree", { method: "POST" }),
+  agreeToPrivacy: () => req("/api/privacy/agree", {
+    method: "POST", body: JSON.stringify({ privacy_version: Copy.text("privacy.version") }),
+  }),
   putHousehold: (body) => req("/api/household", { method: "PUT", body: JSON.stringify(body) }),
   templates: () => req("/api/templates"),
   auth: {

@@ -16,13 +16,15 @@ enum AuthAPI {
       body: [
         "email": email, "password": password, "household_name": householdName,
         "agreed_privacy": agreedPrivacy,
+        "privacy_version": Copy.text("privacy.version"),
       ]
     )
   }
 
   /// The first-open privacy screen's "I understand, continue" (this account, or this guest kitchen).
   static func agreeToPrivacy() async throws {
-    let _: Ok = try await API.send("privacy/agree", method: "POST")
+    let _: Ok = try await API.send(
+      "privacy/agree", method: "POST", body: ["privacy_version": Copy.text("privacy.version")])
   }
 
   /// Emails a reset link if the address has an account. Same answer either way.

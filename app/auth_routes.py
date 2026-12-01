@@ -85,6 +85,7 @@ class SignupBody(BaseModel):
     # The privacy checkbox. None means an older app that predates the checkbox: the account is
     # made, and the agreement screen asks on the next open instead. False is refused.
     agreed_privacy: bool | None = None
+    privacy_version: str | None = None
 
 
 class LoginBody(BaseModel):
@@ -125,10 +126,15 @@ class AcceptInviteBody(BaseModel):
     password: str
     existing: bool = False
     agreed_privacy: bool | None = None  # As in SignupBody; only asked when making a new account.
+    privacy_version: str | None = None
 
 
-def _record_signup_agreement(conn, token: str, agreed: bool | None) -> None:
-    if agreed:
+class PrivacyAgreementBody(BaseModel):
+    privacy_version: str
+
+
+def _record_signup_agreement(conn, token: str, agreed: bool | None, version: str | None) -> None:
+    if agreed and version == privacy.PRIVACY_VERSION:
         user = session_info(conn, token)
         privacy.record(conn, user["household_id"], user["user_id"])
         conn.commit()
@@ -176,7 +182,7 @@ def signup(body: SignupBody, request: Request, response: Response, conn=DbDep):
             response.delete_cookie(GUEST_COOKIE, path="/")
     except AuthError as e:
         raise _auth_error(e, 400)
-    _record_signup_agreement(conn, token, body.agreed_privacy)
+    _record_signup_agreement(conn, token, body.agreed_privacy, body.privacy_version)
     _set_session_cookie(response, token, request, conn)
     return {"ok": True}
 
@@ -279,9 +285,11 @@ def status(request: Request, conn=DbDep, household_id: int = HhDep):
 
 
 @router.post("/privacy/agree")
-def agree_to_privacy(request: Request, conn=DbDep, household_id: int = HhDep):
+def agree_to_privacy(request: Request, body: PrivacyAgreementBody | None = None, conn=DbDep, household_id: int = HhDep):
     """The first-open screen's "I understand, continue": records the current version for this
     account, or for this guest kitchen when nobody is signed in."""
+    if body is None or body.privacy_version != privacy.PRIVACY_VERSION:
+        raise HTTPException(400, "Open the latest version of Dinnerdesk to review the updated privacy summary.")
     row = session_info(conn, request.cookies.get(SESSION_COOKIE))
     user_id = row["user_id"] if row else None
     if not privacy.agreed(conn, household_id, user_id):
@@ -440,7 +448,7 @@ def accept_invite(body: AcceptInviteBody, request: Request, response: Response, 
     except AuthError as e:
         raise _auth_error(e, 400)
     if not body.existing:
-        _record_signup_agreement(conn, token, body.agreed_privacy)
+        _record_signup_agreement(conn, token, body.agreed_privacy, body.privacy_version)
     _set_session_cookie(response, token, request, conn)
     return {"ok": True}
 

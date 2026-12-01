@@ -33,6 +33,7 @@ export function Auth({ onAuthed }) {
           password,
           household_name: householdName || "My household",
           agreed_privacy: agreed,
+          privacy_version: Copy.text("privacy.version"),
         });
       } else {
         await api.auth.login({ email, password });
