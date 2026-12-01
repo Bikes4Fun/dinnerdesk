@@ -105,7 +105,7 @@
   "privacy.agree.title": "Before you start",
   "privacy.agree.guest": "No account needed.",
   "privacy.agree.updated": "We've updated our privacy summary.",
-  "privacy.agree.device": "Guest kitchens live on this device.",
+  "privacy.agree.device": "Guest kitchens are stored on our server and linked to this device. Reinstalling the app or clearing browser data can lose access.",
   "privacy.agree.button": "I understand, continue",
   "privacy.agree.fine": "By continuing, you agree to the Privacy Policy.",
   "privacy.agree.read": "Read the full privacy page",
