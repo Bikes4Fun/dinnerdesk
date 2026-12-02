@@ -2,6 +2,9 @@ import Foundation
 
 /// Sign-in, account, and session calls. Typed requests go through `API`.
 enum AuthAPI {
+  // Keep in sync with app/privacy.py's PRIVACY_VERSION.
+  private static let privacyVersion = "2026-12-01"
+
   static func status() async throws -> AuthStatus { try await API.get("auth/status") }
 
   static func login(email: String, password: String) async throws {
@@ -16,7 +19,7 @@ enum AuthAPI {
       body: [
         "email": email, "password": password, "household_name": householdName,
         "agreed_privacy": agreedPrivacy,
-        "privacy_version": Copy.text("privacy.version"),
+        "privacy_version": privacyVersion,
       ]
     )
   }
@@ -24,7 +27,7 @@ enum AuthAPI {
   /// The first-open privacy screen's "I understand, continue" (this account, or this guest kitchen).
   static func agreeToPrivacy() async throws {
     let _: Ok = try await API.send(
-      "privacy/agree", method: "POST", body: ["privacy_version": Copy.text("privacy.version")])
+      "privacy/agree", method: "POST", body: ["privacy_version": privacyVersion])
   }
 
   /// Emails a reset link if the address has an account. Same answer either way.

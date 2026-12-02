@@ -911,6 +911,13 @@ def test_signup_checkbox_records_agreement(tmp_path):
         assert client.get("/api/auth/status").json()["privacy_agreed"] is True
 
 
+def test_ios_privacy_version_matches_server():
+    from app import privacy
+
+    auth_api = Path(__file__).resolve().parents[1] / "ios/dinnerdesk/AuthAPI.swift"
+    assert f'privacyVersion = "{privacy.PRIVACY_VERSION}"' in auth_api.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("consent", [{}, {"agreed_privacy": True},
                                      {"agreed_privacy": True, "privacy_version": "2026-11-23"}])
 def test_older_app_signup_is_asked_on_next_open(tmp_path, consent):
