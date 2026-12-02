@@ -415,6 +415,8 @@
   "ui.reset.all.filters.2": "Reset all filters?",
   "ui.reset.password": "Reset password",
   "ui.reset.your.password.and.sign": "Reset your password and sign in with it",
+  "ui.show.password": "Show password",
+  "ui.hide.password": "Hide password",
   "ui.review.your.suggestions": "Review your suggestions",
   "ui.save.as.draft": "Save as draft",
   "ui.save.date": "Save date",

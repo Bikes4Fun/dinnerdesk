@@ -191,6 +191,16 @@ function AdminNav({ page }) {
 export function App() {
   const [tabRootVersion, setTabRootVersion] = useState(0);
   useEffect(() => {
+    function onPointerDown(event) {
+      const active = document.activeElement;
+      if (!active || !active.matches("input, textarea")) return;
+      if (event.target.closest("input, textarea, select, button, a, label")) return;
+      active.blur();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+  useEffect(() => {
     const reset = () => setTabRootVersion((value) => value + 1);
     window.addEventListener("dinnerdesk-tab-root", reset);
     return () => window.removeEventListener("dinnerdesk-tab-root", reset);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
 import { Copy } from "../Copy.js";
+import { PasswordField } from "../PasswordField.jsx";
 
 function friendlyError(e) {
   return (e && e.body && e.body.message) || (e && e.message) || Copy.text("ui.something.went.wrong");
@@ -157,10 +158,8 @@ export function Auth({ onAuthed }) {
             <label className="block-label" htmlFor="password">
               Password
             </label>
-            <input
+            <PasswordField
               id="password"
-              className="field"
-              type="password"
               required
               minLength={8}
               value={password}
