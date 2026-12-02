@@ -72,7 +72,7 @@ fun AuthGate(content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { session.refresh() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { session.refresh() } }
 
-    Box(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().hideKeyboardOnTap()) {
         val status = session.status
         when {
             status == null -> Column(

@@ -205,6 +205,13 @@ struct AuthGate<Content: View>: View {
           .task(id: session.status?.householdId) { await session.checkTour() }
       }
     }
+    .dismissKeyboardOnTap()
+    .toolbar {
+      ToolbarItemGroup(placement: .keyboard) {
+        Spacer()
+        Button("Done") { dismissKeyboard() }
+      }
+    }
     .sheet(isPresented: $session.showFeedbackTip, onDismiss: { session.feedbackTipClosed() }) {
       FeedbackTipView()
     }
@@ -311,9 +318,9 @@ struct AuthView: View {
             .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-          SecureField("Password", text: $password)
-            .textContentType(
-              mode == .signUp ? UITextContentType.newPassword : UITextContentType.password)
+          PasswordField(
+            "Password", text: $password,
+            contentType: mode == .signUp ? .newPassword : .password)
           if mode == .signUp {
             TextField(Copy.text("ui.household.name.optional"), text: $householdName)
           }

@@ -29,7 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +47,8 @@ import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -87,7 +93,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
@@ -96,6 +106,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -545,17 +556,19 @@ fun TextBox(
     password: Boolean = false, corner: Dp = 12.dp, background: Color = Theme.surface, border: Color = Theme.line,
     contentDescription: String? = null, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
+    var revealed by remember { mutableStateOf(false) }
+    val singleLine = maxLines == 1
     BasicTextField(
         value = value, onValueChange = onChange, textStyle = style.copy(color = Theme.ink),
-        minLines = minLines, maxLines = maxLines, singleLine = maxLines == 1,
-        keyboardOptions = keyboard, keyboardActions = actions,
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        minLines = minLines, maxLines = maxLines, singleLine = singleLine,
+        keyboardOptions = finishingOptions(keyboard, singleLine), keyboardActions = finishingActions(actions),
+        visualTransformation = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         cursorBrush = SolidColor(Theme.accent),
         modifier = modifier.fillMaxWidth().semantics { this.contentDescription = contentDescription ?: placeholder },
         decorationBox = { inner ->
             Row(
                 Modifier.clip(RoundedCornerShape(corner)).background(background).border(1.dp, border, RoundedCornerShape(corner))
-                    .heightIn(min = 44.dp).padding(start = if (leading != null) 12.dp else 12.dp, end = if (trailing != null) 0.dp else 12.dp),
+                    .heightIn(min = 44.dp).padding(start = 12.dp, end = if (trailing != null || password) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
@@ -563,6 +576,7 @@ fun TextBox(
                     if (value.isEmpty()) Text(placeholder, style = style, color = Theme.muted)
                     inner()
                 }
+                if (password) PasswordEye(revealed) { revealed = !revealed }
                 if (trailing != null) trailing()
             }
         },
@@ -576,19 +590,78 @@ fun FormField(
     password: Boolean = false, minLines: Int = 1, actions: KeyboardActions = KeyboardActions.Default, modifier: Modifier = Modifier,
     label: String = placeholder,
 ) {
+    var revealed by remember { mutableStateOf(false) }
+    val singleLine = minLines == 1
     BasicTextField(
         value = value, onValueChange = onChange, textStyle = Theme.body.copy(color = Theme.ink),
-        minLines = minLines, maxLines = if (minLines > 1) 30 else 1, singleLine = minLines == 1,
-        keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(Theme.accent),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        minLines = minLines, maxLines = if (minLines > 1) 30 else 1, singleLine = singleLine,
+        keyboardOptions = finishingOptions(keyboard, singleLine), keyboardActions = finishingActions(actions),
+        cursorBrush = SolidColor(Theme.accent),
+        visualTransformation = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
         decorationBox = { inner ->
-            Box(Modifier.heightIn(min = 44.dp).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(placeholder, style = Theme.body, color = Theme.muted)
-                inner()
+            Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(placeholder, style = Theme.body, color = Theme.muted)
+                    inner()
+                }
+                if (password) PasswordEye(revealed) { revealed = !revealed }
             }
         },
     )
+}
+
+@Composable
+private fun PasswordEye(revealed: Boolean, onToggle: () -> Unit) {
+    Icon(
+        if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+        contentDescription = Copy.text(if (revealed) "ui.hide.password" else "ui.show.password"),
+        tint = Theme.muted,
+        modifier = Modifier.size(44.dp).clickable(onClick = onToggle).padding(11.dp),
+    )
+}
+
+private fun finishingOptions(keyboard: KeyboardOptions, singleLine: Boolean): KeyboardOptions {
+    if (!singleLine || keyboard.imeAction != ImeAction.Default) return keyboard
+    return keyboard.copy(imeAction = ImeAction.Done)
+}
+
+/** Done, Go, Search, and Send run the field's action, then close the keyboard. */
+@Composable
+private fun finishingActions(actions: KeyboardActions): KeyboardActions {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun hideAfter(run: (KeyboardActionScope.() -> Unit)?): KeyboardActionScope.() -> Unit = {
+        run?.invoke(this)
+        keyboard?.hide()
+        focus.clearFocus()
+    }
+    return KeyboardActions(
+        onDone = hideAfter(actions.onDone),
+        onGo = hideAfter(actions.onGo),
+        onSearch = hideAfter(actions.onSearch),
+        onSend = hideAfter(actions.onSend),
+        onNext = actions.onNext,
+        onPrevious = actions.onPrevious,
+    )
+}
+
+/** A tap on empty space closes the keyboard. Taps a field or button already handled are left alone. */
+@Composable
+fun Modifier.hideKeyboardOnTap(): Modifier {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            if (down.isConsumed) return@awaitEachGesture
+            val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
+            if (up != null && !up.isConsumed) {
+                keyboard?.hide()
+                focus.clearFocus()
+            }
+        }
+    }
 }
 
 /** A grouped form card (iOS inset grouped Form section). */
@@ -674,7 +747,7 @@ fun Sheet(
     ) {
         CompositionLocalProvider(LocalDismiss provides { sheet.dismiss() }) {
             Column(
-                (if (full) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().imePadding().navigationBarsPadding(),
+                (if (full) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().imePadding().navigationBarsPadding().hideKeyboardOnTap(),
                 content = content,
             )
         }

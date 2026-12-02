@@ -4,6 +4,7 @@ import { Copy } from "../Copy.js";
 import { ADMIN_PAGES, go, inboxCount } from "../nav.js";
 import { ALLERGENS, AVOIDS, CUISINES, DIETS, PROTEINS, WHO, TIMES, DIET_LABELS, FilterOptions, cleanDiets, otherWords, toggleAvoid, toggleDiet } from "../diet.js";
 import { Tip } from "../Tip.jsx";
+import { PasswordField } from "../PasswordField.jsx";
 
 function Back() {
   return (
@@ -783,7 +784,7 @@ export function AccountSecurity() {
                       value={newLogin} onChange={(e) => setNewLogin(e.target.value)} />
                     <p className="help">{Copy.text("ui.well.email.a.confirm.link")}</p>
                     <label className="block-label" htmlFor="login-password">{Copy.text("ui.your.password")}</label>
-                    <input className="field" id="login-password" type="password" autoComplete="current-password" required
+                    <PasswordField id="login-password" autoComplete="current-password" required
                       value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} />
                     <button type="submit" className="btn-secondary block" disabled={busy || !newLogin.trim() || !loginPassword}>
                       {!status.has_email || newLogin.includes("@") || !newLogin.trim() ? "Send confirm link" : Copy.text("ui.use.username")}
@@ -934,7 +935,7 @@ export function AccountSecurity() {
                 {canManage && deletingHome && (
                   <div className="acct-pane">
                     <p className="help">Permanently removes this shared kitchen and its plans. Everyone keeps their account and receives an empty solo household. Anonymous meal votes are retained.</p>
-                    <input className="field" type="password" autoComplete="current-password" aria-label="Password to delete household" value={homePassword} onChange={(e) => setHomePassword(e.target.value)} />
+                    <PasswordField autoComplete="current-password" aria-label="Password to delete household" value={homePassword} onChange={(e) => setHomePassword(e.target.value)} />
                     <button className="btn-secondary block danger" disabled={busy || !homePassword} onClick={() => householdAction(() => api.deleteHousehold(homePassword))}>{Copy.text("ui.confirm.household.deletion")}</button>
                   </div>
                 )}
@@ -951,7 +952,7 @@ export function AccountSecurity() {
                         : Copy.text("ui.this.deletes.your.account.and.2")}
                     </p>
                     <label className="block-label" htmlFor="delete-password">{Copy.text("ui.your.password")}</label>
-                    <input className="field" id="delete-password" type="password" autoComplete="current-password"
+                    <PasswordField id="delete-password" autoComplete="current-password"
                       value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} required />
                     <button type="submit" className="btn-secondary block danger" disabled={busy || !deletePassword}>
                       Delete my account

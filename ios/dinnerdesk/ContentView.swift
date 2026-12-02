@@ -246,6 +246,100 @@ extension UIView {
   }
 }
 
+func dismissKeyboard() {
+  UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+extension View {
+  /// Tap outside a text field closes the keyboard, without stealing button taps.
+  func dismissKeyboardOnTap() -> some View {
+    background(KeyboardDismissInstaller())
+  }
+}
+
+private struct KeyboardDismissInstaller: UIViewRepresentable {
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView(frame: .zero)
+    view.isUserInteractionEnabled = false
+    DispatchQueue.main.async { context.coordinator.install(on: view) }
+    return view
+  }
+
+  func updateUIView(_ uiView: UIView, context: Context) {
+    context.coordinator.install(on: uiView)
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    func install(on view: UIView) {
+      guard let window = view.window else { return }
+      if window.gestureRecognizers?.contains(where: { $0.name == "dinnerdesk.dismissKeyboard" }) == true {
+        return
+      }
+      let tap = UITapGestureRecognizer(target: self, action: #selector(dismiss))
+      tap.name = "dinnerdesk.dismissKeyboard"
+      tap.cancelsTouchesInView = false
+      tap.delegate = self
+      window.addGestureRecognizer(tap)
+    }
+
+    @objc func dismiss() { dismissKeyboard() }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+      var view = touch.view
+      while let current = view {
+        if current is UITextField || current is UITextView { return false }
+        view = current.superview
+      }
+      return true
+    }
+
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
+  }
+}
+
+/// Password field with a control to show or hide what was typed.
+struct PasswordField: View {
+  let title: String
+  @Binding var text: String
+  var contentType: UITextContentType = .password
+  @State private var revealed = false
+
+  init(_ title: String, text: Binding<String>, contentType: UITextContentType = .password) {
+    self.title = title
+    self._text = text
+    self.contentType = contentType
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Group {
+        if revealed {
+          TextField(title, text: $text)
+        } else {
+          SecureField(title, text: $text)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .textContentType(contentType)
+      .textInputAutocapitalization(.never)
+      .autocorrectionDisabled()
+      Button {
+        revealed.toggle()
+      } label: {
+        Image(systemName: revealed ? "eye.slash" : "eye")
+          .foregroundStyle(Theme.muted)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(Copy.text(revealed ? "ui.hide.password" : "ui.show.password"))
+    }
+  }
+}
+
 #Preview {
   ContentView()
 }
