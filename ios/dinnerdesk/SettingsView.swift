@@ -963,7 +963,7 @@ struct AccountView: View {
               .textContentType(.emailAddress).keyboardType(.emailAddress)
               .textInputAutocapitalization(.never).autocorrectionDisabled()
               .accountField()
-            SecureField(Copy.text("ui.your.password"), text: $loginPassword).textContentType(.password)
+            PasswordField(Copy.text("ui.your.password"), text: $loginPassword)
               .accountField()
             Text(!hasEmail || newLogin.isEmpty || newLogin.contains("@")
                  ? Copy.text("ui.well.email.a.confirm.link")
@@ -1141,8 +1141,7 @@ struct AccountView: View {
             Text(Copy.text("ui.permanently.removes.this.kitchen.and"))
               .font(AccountFont.sub).foregroundStyle(Theme.muted)
               .fixedSize(horizontal: false, vertical: true)
-            SecureField(Copy.text("ui.your.password"), text: $homePassword)
-              .textContentType(.password)
+            PasswordField(Copy.text("ui.your.password"), text: $homePassword)
               .accountField()
             Button(Copy.text("ui.confirm.household.deletion"), role: .destructive) {
               Task { await householdAction { try await KitchenAPI.deleteHousehold(password: homePassword) } }
@@ -1427,8 +1426,7 @@ private struct DeleteAccountSheet: View {
             .font(Theme.body).foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
           Text(Copy.text("ui.anonymous.meal.votes.are.retained")).font(Theme.subtitle)
-          SecureField(Copy.text("ui.your.password"), text: $password)
-            .textContentType(.password)
+          PasswordField(Copy.text("ui.your.password"), text: $password)
             .onSubmit { Task { await delete() } }
         }
         .themeRows()
