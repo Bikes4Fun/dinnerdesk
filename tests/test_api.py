@@ -1708,6 +1708,35 @@ def test_admin_photo_credits_are_per_upload_and_survive_catalog_import(tmp_path,
         assert not flags.get('uploaded_photo_credits')
 
 
+def test_admin_can_change_and_restore_existing_catalog_photo_credit(tmp_path, monkeypatch):
+    from app.deps import optional_admin
+    from app.domain import recipe_photos
+
+    original_source = "https://example.com/photo"
+    with _client(tmp_path) as client:
+        monkeypatch.setattr(recipe_photos, "USE", {"soup.jpg": None})
+        monkeypatch.setattr(recipe_photos, "CREDITS", {
+            "soup.jpg": {"credit": "Original photographer", "source_url": original_source},
+        })
+        recipe = "/api/recipes/1"
+        endpoint = f"{recipe}/photos/credit"
+        original = client.get(recipe).json()["photos"][0]
+        assert original["credit"] == "Photo: Original photographer"
+        edited = client.put(endpoint, json={"path": original["path"], "credit": "Deanna, Dinnerdesk developer"})
+        assert edited.status_code == 200
+        assert edited.json()["photos"][0]["credit_override"] == "Deanna, Dinnerdesk developer"
+        admin = client.app.dependency_overrides.pop(optional_admin)
+        try:
+            public_photo = client.get(recipe).json()["photos"][0]
+            assert public_photo["credit"] == "Photo: Deanna, Dinnerdesk developer"
+            assert public_photo["source_url"] == original_source
+            assert "credit_override" not in public_photo
+        finally:
+            client.app.dependency_overrides[optional_admin] = admin
+        reset = client.put(endpoint, json={"path": original["path"], "credit": ""})
+        assert reset.status_code == 200 and reset.json()["photos"][0] == original
+
+
 def test_fill_plan_uses_edited_ingredients_and_excludes_kept_recipes(tmp_path, monkeypatch):
     import app.routes as routes
     with _client(tmp_path) as client:

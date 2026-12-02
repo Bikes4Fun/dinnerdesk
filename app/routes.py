@@ -406,7 +406,7 @@ def _is_favorited(db: PgConnection, household_id: int, recipe_id: int) -> bool:
     )
 
 
-def _recipe_photo_gallery(db: PgConnection, row, *, deduplicate: bool = True) -> list[dict]:
+def _recipe_photo_gallery(db: PgConnection, row, *, deduplicate: bool = True, admin: bool = False) -> list[dict]:
     primary = _shown_photo(row)
     provenance = json.loads(row["provenance_json"] or "{}")
     imported_link = _web_link(provenance.get("photo_url")) if row["household_id"] is not None else ""
@@ -438,12 +438,15 @@ def _recipe_photo_gallery(db: PgConnection, row, *, deduplicate: bool = True) ->
                        "shared": photo_is_borrowed(path, archive_id), "tested": photo_is_tested(path), **credit})
     if deduplicate:
         photos = unique_gallery(photos)
+    # Keep the existing storage key so previously saved upload credits still work.
     credits = provenance.get("uploaded_photo_credits") or {}
     for photo in photos:
         if is_uploaded_photo(photo["path"]):
             photo["uploaded"] = True
-            if owner := credits.get(photo["path"]):
-                photo.update(credit=f"Photo: {owner}", source_url="")
+        if owner := credits.get(photo["path"]):
+            photo["credit"] = f"Photo: {owner}"
+            if admin:
+                photo["credit_override"] = owner
     return photos
 
 
@@ -510,9 +513,9 @@ def set_recipe_photo_credit(recipe_id: int, body: RecipePhotoCreditPut, db: PgCo
     with transaction(db):
         row = _editable_photo_recipe(db, recipe_id, household_id, admin)
         if row["household_id"] is not None or not any(
-            photo["path"] == body.path and photo.get("uploaded") for photo in _recipe_photo_gallery(db, row)
+            photo["path"] == body.path for photo in _recipe_photo_gallery(db, row)
         ):
-            raise HTTPException(400, "Choose an uploaded photo from this catalog recipe's gallery.")
+            raise HTTPException(400, "Choose a photo from this catalog recipe's gallery.")
         provenance = json.loads(row["provenance_json"] or "{}")
         credits = provenance.setdefault("uploaded_photo_credits", {})
         if owner := body.credit.strip():
@@ -675,7 +678,7 @@ def _recipe_out(db: PgConnection, row, household_id: int, admin: bool = False) -
         "servings": row["servings"],
         "cooking_minutes": row["cooking_minutes"],
         "photo_path": _shown_photo(row),
-        "photos": _recipe_photo_gallery(db, row),
+        "photos": _recipe_photo_gallery(db, row, admin=admin),
         "photo_ai": photo_is_ai(usable_photo(row["photo_path"], row["id"], row["parent_recipe_id"])),
         "photo_shared": photo_is_borrowed(
             usable_photo(row["photo_path"], row["id"], row["parent_recipe_id"]),

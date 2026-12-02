@@ -57,7 +57,7 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
     assert.equal((gallery.match(/<img /g) || []).length, shared.photos.length);
     const noPhoto = renderToStaticMarkup(createElement(RecipeGallery, { recipe: { ...shared, photos: [] }, canEdit: false }));
     assert.doesNotMatch(noPhoto, /Kitchen-tested|Developer tested|reviewed-badge/);
-    const upload = { path: "food/upload.jpg", uploaded: true, credit: "Photo: Guest photographer" };
+    const upload = { path: "food/upload.jpg", uploaded: true, credit: "Photo: Guest photographer", credit_override: "Guest photographer" };
     const renderUpload = (canEditCredit) => renderToStaticMarkup(createElement(RecipeGallery, {
       recipe: { ...shared, photos: [upload] }, canEditCredit,
     }));
@@ -68,6 +68,12 @@ test("thumbnail admin controls and Coming soon previews expose the correct state
     assert.match(creditEditor, />Photo: Deanna, Dinnerdesk developer<\/option>/);
     assert.match(creditEditor, /selected="">Other<\/option>/);
     assert.match(creditEditor, /value="Guest photographer"/);
+    const existing = renderToStaticMarkup(createElement(RecipeGallery, {
+      recipe: { ...shared, photos: [{ path: "food/catalog.jpg", credit: "Photo: Original photographer" }] },
+      canEditCredit: true,
+    }));
+    assert.match(existing, /<summary>Edit photo credit<\/summary>/);
+    assert.match(existing, /selected="">Use original photo credit<\/option>/);
     for (const reviewed of [false, true]) {
       for (const tested of [false, true]) {
         const recipe = { id: 1, name: "Soup", reviewed,
