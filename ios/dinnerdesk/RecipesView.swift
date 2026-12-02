@@ -917,7 +917,7 @@ struct RecipeDetailView: View {
       HStack(alignment: .firstTextBaseline, spacing: 12) {
         if !qty.isEmpty {
           Text(qty).font(Theme.count.weight(.semibold)).foregroundStyle(Theme.ink)
-            .lineLimit(1).frame(width: 72, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
         }
         Text(ing.name).frame(maxWidth: .infinity, alignment: .leading)
       }
