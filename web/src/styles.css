@@ -2080,6 +2080,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .recipe-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .recipe-admin-actions button { min-height: 44px; padding: 8px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
 .recipe-admin-actions .help { flex-basis: 100%; }
+.recipe-management-note { flex-basis: 100%; min-width: 0; }
+.recipe-queue-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-admin-actions { position: absolute; z-index: 3; bottom: 4px; left: 4px; right: 4px; display: flex; gap: 4px; }
 .card-admin-actions.is-inline { position: static; flex-wrap: wrap; margin-top: 4px; }
 .card-review { min-width: 0; min-height: 44px; padding: 4px 6px; border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 0.7rem; font-weight: 700; border: 1px solid var(--line); }

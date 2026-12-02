@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { go } from "../nav.js";
+import { IngredientAdminTabs } from "../IngredientAdminTabs.jsx";
 
 const ZONES = {
   produce: "Produce",
@@ -56,9 +57,10 @@ export function IngredientCatalog() {
   return (
     <section className="screen">
       <header className="top sub">
-        <button type="button" className="icon-btn" onClick={() => go("/admin")} aria-label="Back">←</button>
-        <h1>Ingredient catalog</h1><span />
+        <button type="button" className="icon-btn" onClick={() => go("/settings/admin")} aria-label="Back">←</button>
+        <h1>Ingredients</h1><span />
       </header>
+      <IngredientAdminTabs current="catalog" />
       <div className="scroll pad ingredient-review">
         {error && <p className="banner err" role="alert">{error}</p>}
         {notice && <p className="banner ok" role="status">{notice}</p>}

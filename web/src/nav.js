@@ -8,10 +8,8 @@ export function go(path) {
 export const ADMIN_PAGES = [
   ["/admin/inbox", "Inbox"],
   ["/admin/users", "Users"],
-  ["/settings/recipe-flags", "Recipes to edit", "recipe-flags"],
-  ["/admin/recipe-tags", "Recipe tags"],
-  ["/settings/ingredient-catalog", "Ingredient catalog", "ingredient-catalog"],
-  ["/settings/ingredients", "Ingredient review", "ingredient-review"],
+  ["/settings/recipe-flags", "Recipes", "recipe-flags"],
+  ["/settings/ingredient-catalog", "Ingredients", "ingredient-catalog"],
 ];
 
 /** New items waiting in the admin Inbox, or 0 when it can't tell. */

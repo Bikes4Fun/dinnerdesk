@@ -80,6 +80,7 @@ from app.models import (
     PlacementPut,
     DevNotesPut,
     FavoritePut,
+    RecipeAdminTogglePut,
     RecipeVisibilityPut,
     GroceryLineCreate,
     GroceryPatch,
@@ -890,7 +891,9 @@ def list_recipes(
     ]
     for card, r in zip(cards, rows):
         if admin is not None:
-            card["to_edit"] = json.loads(r["provenance_json"] or "{}").get("to_edit") is True
+            provenance = json.loads(r["provenance_json"] or "{}")
+            card["to_edit"] = provenance.get("to_edit") is True
+            card["delete_requested"] = provenance.get("delete_requested") is True
         if _is_coming_soon(r):
             card["coming_soon"] = True
     laps.lap("cards")
@@ -1086,18 +1089,18 @@ def put_recipe_workflow(recipe_id: int, body: RecipeWorkflowPut, db: PgConnectio
         if not row or not _recipe_visible(row, household_id, admin=True):
             raise HTTPException(404, {"error": "not_found", "detail": "recipe"})
         provenance = json.loads(row["provenance_json"] or "{}")
-        for field, value in body.model_dump(exclude_none=True).items():
+        for field, value in body.model_dump(exclude_none=True, exclude={"dev_notes"}).items():
             provenance[field] = value
             if row["household_id"] is None:
                 provenance[f"admin_{field}_edited"] = True
-        db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
-                   (json.dumps(provenance), now(), recipe_id))
+        db.execute("UPDATE recipes SET provenance_json = ?, dev_notes = COALESCE(?, dev_notes), updated_at = ? WHERE id = ?",
+                   (json.dumps(provenance), body.dev_notes, now(), recipe_id))
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     return _recipe_out(db, row, household_id, True)
 
 
 @router.put("/recipes/{recipe_id}/reviewed")
-def put_reviewed(recipe_id: int, body: FavoritePut, db: PgConnection = DbDep,
+def put_reviewed(recipe_id: int, body: RecipeAdminTogglePut, db: PgConnection = DbDep,
                  household_id: int = HhDep, _admin=AdminDep):
     with transaction(db):
         row = db.execute("SELECT * FROM recipes WHERE id = ? FOR UPDATE", (recipe_id,)).fetchone()
@@ -1107,8 +1110,8 @@ def put_reviewed(recipe_id: int, body: FavoritePut, db: PgConnection = DbDep,
         provenance["reviewed"] = body.on
         if row["household_id"] is None:
             provenance["admin_reviewed_edited"] = True
-        db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
-                   (json.dumps(provenance), now(), recipe_id))
+        db.execute("UPDATE recipes SET provenance_json = ?, dev_notes = COALESCE(?, dev_notes), updated_at = ? WHERE id = ?",
+                   (json.dumps(provenance), body.dev_notes, now(), recipe_id))
     _invalidate_all_pools()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     return _recipe_out(db, row, household_id, True)
@@ -1135,8 +1138,8 @@ def put_retired(
         if body.coming_soon or provenance.get("manual_coming_soon"):
             provenance["manual_coming_soon"] = body.coming_soon
             provenance["admin_manual_coming_soon_edited"] = True
-        db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
-                   (json.dumps(provenance), now(), recipe_id))
+        db.execute("UPDATE recipes SET provenance_json = ?, dev_notes = COALESCE(?, dev_notes), updated_at = ? WHERE id = ?",
+                   (json.dumps(provenance), body.dev_notes, now(), recipe_id))
     _invalidate_all_pools()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     return _recipe_out(db, row, household_id, True)
@@ -3234,14 +3237,17 @@ def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _ad
     rows = collect_flagged_recipes(ROOT)
     save_flagged_recipes(ROOT, rows)
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
-    queues = {"to_edit": [], "cook_priority": [], "hidden": [], "coming_soon": [], "delete_requested": []}
+    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "hidden": [],
+              "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
-        "SELECT id, name, household_id, provenance_json FROM recipes "
+        "SELECT id, name, household_id, provenance_json, dev_notes FROM recipes "
         "WHERE household_id IS NULL OR household_id = ? ORDER BY name, id", (household_id,)
     ):
         provenance = json.loads(recipe["provenance_json"] or "{}")
-        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None}
-        for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"), ("hidden", "retired"),
+        item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None,
+                "dev_notes": recipe["dev_notes"]}
+        for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"),
+                             ("photos_good", "photos_good"), ("hidden", "retired"),
                              ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
             if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)

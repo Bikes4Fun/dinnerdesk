@@ -48,7 +48,7 @@ function parsePath(pathname) {
   if (parts[0] === "prep") return { page: "prep" };
   if (parts[0] === "more") return { page: "more" };
   if (parts[0] === "settings") {
-    if (parts[1] === "ingredient-catalog") return { page: "ingredient-catalog" };
+    if (parts[1] === "ingredient-catalog") return { page: parts[2] === "review" ? "ingredient-review" : "ingredient-catalog" };
     if (parts[1] === "ingredients") return { page: "ingredient-review" };
     if (parts[1] === "recipe-flags") return { page: "recipe-flags" };
     // The bugs inbox moved into the admin Inbox.
@@ -137,7 +137,8 @@ const ADMIN_OPEN_KEY = "dinnerdesk-admin-nav-open";
 
 // One "Admin" item in the sidebar; every admin page sits under it.
 function AdminNav({ page }) {
-  const here = page === "admin" || ADMIN_PAGES.some(([, , key]) => key === page);
+  const section = page === "ingredient-review" ? "ingredient-catalog" : page;
+  const here = page === "admin" || ADMIN_PAGES.some(([, , key]) => key === section);
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem(ADMIN_OPEN_KEY) === "1";
@@ -170,8 +171,8 @@ function AdminNav({ page }) {
             <a
               key={href}
               href={href}
-              aria-current={key && page === key ? "page" : undefined}
-              className={`nav-link quiet${key && page === key ? " is-on" : ""}`}
+              aria-current={key && section === key ? "page" : undefined}
+              className={`nav-link quiet${key && section === key ? " is-on" : ""}`}
               onClick={key ? (e) => {
                 e.preventDefault();
                 go(href);
