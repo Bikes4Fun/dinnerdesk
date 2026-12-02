@@ -23,6 +23,7 @@ function ShortSummary() {
         </li>
         <li>{Copy.text("privacy.short.keep.4")}</li>
       </ul>
+      <p className="help">{Copy.text("privacy.keep.use")}</p>
       <HouseholdSharingNote />
       <h2>{Copy.text("privacy.short.never.title")}</h2>
       <p className="privacy-never-line">{Copy.text("privacy.short.never")}</p>

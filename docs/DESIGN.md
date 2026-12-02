@@ -723,6 +723,11 @@ recipe action errors remain visible beside the loaded recipe.
 
 ## Accessibility across clients — November 3, 2026
 
+Use `AdaptiveActions` on iOS and Android and `adaptive-actions` on web for groups of
+adjacent text actions. Keep the actions side by side when their labels fit at the user's
+text size. Let them reflow vertically when space runs out, preserving action order and
+tap targets. The first-open privacy links use this pattern on all three clients.
+
 Web recipe editor fields have connected labels and unique IDs per editor. Step instructions,
 prep toggles, amounts and move buttons identify their step. Kitchen amount/store/aisle controls,
 store creation, grocery substitutions and invite links have accessible names. Keyboard focus

@@ -243,7 +243,9 @@ export const api = {
       body: JSON.stringify({ resolution }),
     }),
   household: () => req("/api/household"),
-  agreeToPrivacy: () => req("/api/privacy/agree", { method: "POST" }),
+  agreeToPrivacy: () => req("/api/privacy/agree", {
+    method: "POST", body: JSON.stringify({ privacy_version: Copy.text("privacy.version") }),
+  }),
   putHousehold: (body) => req("/api/household", { method: "PUT", body: JSON.stringify(body) }),
   templates: () => req("/api/templates"),
   auth: {

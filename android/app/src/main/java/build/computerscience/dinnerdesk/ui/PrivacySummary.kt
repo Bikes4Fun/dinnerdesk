@@ -113,6 +113,7 @@ private fun ShortPrivacySummary() {
                 }
             }
         }
+        Text(Copy.text("privacy.keep.use"), style = Theme.subtitle, color = Theme.muted)
         HouseholdSharingNote()
         PrivacyHeader("privacy.short.never.title")
         Text(Copy.text("privacy.short.never"), style = Theme.body, color = Theme.ink)

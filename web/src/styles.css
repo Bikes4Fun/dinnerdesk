@@ -2273,7 +2273,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .privacy-device-note { margin: 0.75rem 0; color: var(--muted); }
 
 /* One-screen fit (measured down to 360x780): tighter first open, links on one row, plain signup box. */
-.privacy-agreement .privacy-links { display: flex; justify-content: center; gap: 1.25rem; }
+.adaptive-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.25rem; }
+.adaptive-actions > * { flex: 0 0 auto; width: max-content; max-width: 100%; text-align: center; }
 .privacy-agreement .privacy-links .text-link { margin: 0; min-height: 44px; }
 .privacy-agreement .auth-title { margin-bottom: 0.25rem; }
 .privacy-agreement .privacy-promise { padding: 0.75rem 0.9rem; }
@@ -2312,7 +2313,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* Phones: the first-open screen fits one browser screen (measured at 360-414px wide). */
 @media (max-width: 879px) {
-  .auth-pad.privacy-agreement { padding-top: 1rem; padding-bottom: 1rem; }
+  .auth-pad.privacy-agreement { padding-top: 1rem; padding-bottom: calc(1rem + var(--safe-bottom)); }
   .privacy-agreement .auth-brand { padding: 0; }
   .privacy-agreement .auth-title { margin: 0.25rem 0 0.5rem; }
   .privacy-agreement-intro { margin: 0 0 0.75rem; }
@@ -2361,4 +2362,5 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 /* Short link pairs (first open, sign in) stay on one line each. */
-.privacy-links .text-link, .auth-pad .text-link { white-space: nowrap; }
+.auth-pad .text-link { white-space: nowrap; }
+.auth-pad .adaptive-actions .text-link { white-space: normal; }

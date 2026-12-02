@@ -13,12 +13,15 @@ object AuthApi {
     suspend fun signup(email: String, password: String, householdName: String, agreedPrivacy: Boolean) {
         Api.send<Ok>(
             "auth/signup", "POST",
-            mapOf("email" to email, "password" to password, "household_name" to householdName, "agreed_privacy" to agreedPrivacy),
+            mapOf("email" to email, "password" to password, "household_name" to householdName,
+                "agreed_privacy" to agreedPrivacy, "privacy_version" to Copy.text("privacy.version")),
         )
     }
 
     /** The first-open privacy screen's "I understand, continue" (this account, or this guest kitchen). */
-    suspend fun agreeToPrivacy() { Api.send<Ok>("privacy/agree", "POST") }
+    suspend fun agreeToPrivacy() {
+        Api.send<Ok>("privacy/agree", "POST", mapOf("privacy_version" to Copy.text("privacy.version")))
+    }
 
     /** Emails a reset link if the address has an account. Same answer either way. */
     suspend fun forgotPassword(email: String) {

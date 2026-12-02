@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -93,15 +92,15 @@ fun PrivacyAgreement() {
             Copy.text("privacy.agree.fine"), style = Theme.subtitle, color = Theme.muted,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
+        AdaptiveActions(Modifier.fillMaxWidth()) {
             Text(
-                Copy.text("privacy.link"), style = Theme.action, color = Theme.accent,
+                Copy.text("privacy.link"), style = Theme.action, color = Theme.accent, textAlign = TextAlign.Center,
                 modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { showPrivacy = true }.padding(10.dp),
             )
             if (!signedIn) {
                 // Back to the sign-in screen, which has Create account.
                 Text(
-                    Copy.text("privacy.agree.account"), style = Theme.action, color = Theme.accent,
+                    Copy.text("privacy.agree.account"), style = Theme.action, color = Theme.accent, textAlign = TextAlign.Center,
                     modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { session.guest = false }.padding(10.dp),
                 )
             }

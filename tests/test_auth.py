@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.auth import SESSION_COOKIE
@@ -889,8 +890,9 @@ def test_guest_agrees_once_per_kitchen(tmp_path):
         status = guest.get("/api/auth/status").json()
         assert status["privacy_agreed"] is False
         assert status["privacy_version"]
-        assert guest.post("/api/privacy/agree").status_code == 200
-        assert guest.post("/api/privacy/agree").status_code == 200  # a second tap is harmless
+        body = {"privacy_version": status["privacy_version"]}
+        assert guest.post("/api/privacy/agree", json=body).status_code == 200
+        assert guest.post("/api/privacy/agree", json=body).status_code == 200  # a second tap is harmless
         assert guest.get("/api/auth/status").json()["privacy_agreed"] is True
         # Another guest kitchen hasn't agreed.
         assert other.get("/api/auth/status").json()["privacy_agreed"] is False
@@ -902,23 +904,38 @@ def test_signup_checkbox_records_agreement(tmp_path):
             "email": "no@example.com", "password": "guestguest", "agreed_privacy": False})
         assert refused.status_code == 400
         assert refused.json()["detail"] == "privacy_not_agreed"
+        version = client.get("/api/auth/status").json()["privacy_version"]
         assert client.post("/api/auth/signup", json={
-            "email": "yes@example.com", "password": "guestguest", "agreed_privacy": True}).status_code == 200
+            "email": "yes@example.com", "password": "guestguest",
+            "agreed_privacy": True, "privacy_version": version}).status_code == 200
         assert client.get("/api/auth/status").json()["privacy_agreed"] is True
 
 
-def test_older_app_signup_without_checkbox_is_asked_on_next_open(tmp_path):
+def test_ios_privacy_version_matches_server():
+    from app import privacy
+
+    auth_api = Path(__file__).resolve().parents[1] / "ios/dinnerdesk/AuthAPI.swift"
+    assert f'privacyVersion = "{privacy.PRIVACY_VERSION}"' in auth_api.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("consent", [{}, {"agreed_privacy": True},
+                                     {"agreed_privacy": True, "privacy_version": "2026-11-23"}])
+def test_older_app_signup_is_asked_on_next_open(tmp_path, consent):
     with _client(tmp_path) as client:
         assert client.post("/api/auth/signup", json={
-            "email": "old@example.com", "password": "guestguest"}).status_code == 200
+            "email": "old@example.com", "password": "guestguest", **consent}).status_code == 200
+        status = client.get("/api/auth/status").json()
+        assert status["privacy_agreed"] is False
+        assert client.post("/api/privacy/agree").status_code == 400
         assert client.get("/api/auth/status").json()["privacy_agreed"] is False
-        client.post("/api/privacy/agree")
+        assert client.post("/api/privacy/agree", json={"privacy_version": status["privacy_version"]}).status_code == 200
         assert client.get("/api/auth/status").json()["privacy_agreed"] is True
 
 
 def test_guest_agreement_does_not_stand_in_for_the_account(tmp_path):
     with _client(tmp_path) as client:
-        client.post("/api/privacy/agree")
+        version = client.get("/api/auth/status").json()["privacy_version"]
+        assert client.post("/api/privacy/agree", json={"privacy_version": version}).status_code == 200
         client.post("/api/auth/signup", json={"email": "acct@example.com", "password": "guestguest"})
         assert client.get("/api/auth/status").json()["privacy_agreed"] is False
 
@@ -926,6 +943,54 @@ def test_guest_agreement_does_not_stand_in_for_the_account(tmp_path):
 def test_new_privacy_version_asks_again(tmp_path, monkeypatch):
     from app import privacy
     with _client(tmp_path) as client:
-        client.post("/api/privacy/agree")
+        body = {"privacy_version": privacy.PRIVACY_VERSION}
+        assert client.post("/api/privacy/agree", json=body).status_code == 200
         monkeypatch.setattr(privacy, "PRIVACY_VERSION", "2099-01-01")
+        assert client.post("/api/privacy/agree", json=body).status_code == 400
         assert client.get("/api/auth/status").json()["privacy_agreed"] is False
+
+
+def test_privacy_agreements_deduplicate_legacy_and_new_records(monkeypatch):
+    from app import privacy
+
+    db = connect()
+    try:
+        init_db(db)
+        accounts = []
+        for n in (1, 2):
+            household_id = db.execute("INSERT INTO households (name, created_at) VALUES ('Kitchen', '')").lastrowid
+            user_id = db.execute(
+                "INSERT INTO users (household_id, email, password_hash, created_at) VALUES (?, ?, '', '')",
+                (household_id, f"consent{n}@example.com"),
+            ).lastrowid
+            accounts.append((household_id, user_id))
+
+        db.execute("DROP INDEX privacy_agreements_account_version")
+        db.execute("DROP INDEX privacy_agreements_guest_version")
+        owners = accounts + [(household_id, None) for household_id, _ in accounts]
+        for index, (household_id, user_id) in enumerate(owners):
+            privacy.record(db, household_id, user_id)
+            # Accounts keep their consent when changing households.
+            privacy.record(db, accounts[1][0] if index == 0 else household_id, user_id)
+        legacy_ids = [row["id"] for row in db.execute("SELECT id FROM privacy_agreements ORDER BY id").fetchall()]
+        assert len(legacy_ids) == 8
+        first_ids = legacy_ids[::2]
+        init_db(db)
+        assert [row["id"] for row in db.execute("SELECT id FROM privacy_agreements ORDER BY id").fetchall()] == first_ids
+
+        for owner in owners:
+            privacy.record(db, *owner)
+        assert [row["id"] for row in db.execute("SELECT id FROM privacy_agreements ORDER BY id").fetchall()] == first_ids
+
+        monkeypatch.setattr(privacy, "PRIVACY_VERSION", "2099-01-01")
+        for owner in owners:
+            privacy.record(db, *owner)
+            privacy.record(db, *owner)
+        rows = db.execute(
+            "SELECT household_id, user_id FROM privacy_agreements WHERE policy_version = ? ORDER BY id",
+            (privacy.PRIVACY_VERSION,),
+        ).fetchall()
+        assert [(row["household_id"], row["user_id"]) for row in rows] == owners
+        assert db.execute("SELECT COUNT(*) AS count FROM privacy_agreements").fetchone()["count"] == 8
+    finally:
+        db.close()

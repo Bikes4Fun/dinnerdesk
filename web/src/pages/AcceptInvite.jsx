@@ -33,7 +33,9 @@ export function AcceptInvite({ token, onAuthed }) {
         if (!confirm(`Join this household? Your current solo kitchen will be removed; shared kitchens remain for their members.\n\n${Copy.text("privacy.join.note")}`)) return;
         if (signedIn) await api.joinHousehold(token);
         else await api.acceptInvite({ token, email, password, existing: true });
-      } else await api.acceptInvite({ token, email, password, agreed_privacy: agreed });
+      } else await api.acceptInvite({
+        token, email, password, agreed_privacy: agreed, privacy_version: Copy.text("privacy.version"),
+      });
       const me = await api.auth.me();
       onAuthed(me);
     } catch (e) {
