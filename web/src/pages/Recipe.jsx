@@ -605,6 +605,20 @@ export function Recipe({ id }) {
               {admin && (
                 <fieldset className="recipe-admin-actions" disabled={busy || photoLoading}>
                   <legend>Recipe management</legend>
+                  <button type="button" onClick={() => updateWorkflow({ to_edit: !recipe.to_edit })}>
+                    {recipe.to_edit ? "Remove To edit tag" : "Tag as To edit"}
+                  </button>
+                  <button type="button" onClick={() => updateWorkflow({ cook_priority: !recipe.cook_priority })}
+                    title="Prioritize cooking, reviewing, and photographing this recipe">
+                    {recipe.cook_priority ? "Remove cook priority" : "Prioritize cooking"}
+                  </button>
+                  <button type="button" onClick={() => updateWorkflow({ photos_good: !recipe.photos_good })}>
+                    {recipe.photos_good ? "Remove Photos good tag" : "Tag photos as good"}
+                  </button>
+                  {recipe.catalog && visibilityActions()}
+                  <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>
+                    {recipe.delete_requested ? "Cancel deletion request" : "Delete — send for review"}
+                  </button>
                   <div className="recipe-management-note">
                     <label className="block-label" htmlFor="dev-notes">Admin notes (optional)</label>
                     <textarea id="dev-notes" className="field" rows={3} maxLength={8000}
@@ -616,20 +630,6 @@ export function Recipe({ id }) {
                       Save notes
                     </button>
                   </div>
-                  <button type="button" onClick={() => updateWorkflow({
-                    to_edit: !(recipe.to_edit || recipe.delete_requested), delete_requested: false,
-                  })}>
-                    {recipe.to_edit || recipe.delete_requested ? "Clear follow-up" : "Flag for follow-up"}
-                  </button>
-                  <button type="button" onClick={() => updateWorkflow({ cook_priority: !recipe.cook_priority })}
-                    title="Prioritize cooking, reviewing, and photographing this recipe">
-                    {recipe.cook_priority ? "Remove cook priority" : "Prioritize cooking"}
-                  </button>
-                  <button type="button" onClick={() => updateWorkflow({ photos_good: !recipe.photos_good })}>
-                    {recipe.photos_good ? "Remove Photos good tag" : "Tag photos as good"}
-                  </button>
-                  {recipe.catalog && visibilityActions()}
-                  <button type="button" onClick={() => go("/settings/recipe-flags")}>Open admin Recipes</button>
                 </fieldset>
               )}
           {admin && !editing && tab === "overview" && (

@@ -2025,11 +2025,12 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   font-size: 0.85rem;
   box-shadow: 0 2px 8px rgba(46, 26, 44, 0.2);
 }
-/* Recipe gallery: touch scrolling, keyboard-accessible paging, one square photo per page. */
+/* Recipe gallery: touch scrolling, keyboard-accessible paging, one capped square photo per page. */
 .recipe-gallery { min-width: 0; }
 .recipe-gallery-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
 .recipe-gallery-track::-webkit-scrollbar { display: none; }
-.recipe-gallery-slide { position: relative; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.recipe-gallery-slide { position: relative; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: flex; justify-content: center; align-items: center; }
+.recipe-gallery-frame { position: relative; width: min(100%, 50dvh); max-width: 100%; }
 .recipe-gallery-slide .food-photo.hero { width: 100%; margin: 0; }
 .recipe-gallery-controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
 .recipe-gallery-controls button { min-width: 44px; min-height: 44px; }
