@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The first-open privacy screen. Shows until this guest kitchen (or account) agrees to the current
-/// privacy version (auth/status privacy_agreed). "I understand, continue" is the agreement.
-/// Same screen as the website's PrivacyAgreement.jsx and Android's PrivacyAgreement.
+/// The first-open privacy sheet over the faded app. Shows until this guest kitchen (or account)
+/// agrees to the current privacy version. "I understand, continue" is the agreement.
+/// Same sheet as the website's PrivacyAgreement.jsx and Android's PrivacyAgreement.
 struct PrivacyAgreementView: View {
   @EnvironmentObject private var session: Session
   @State private var busy = false
@@ -70,10 +70,11 @@ struct PrivacyAgreementView: View {
         .foregroundStyle(Theme.accent)
         .frame(maxWidth: .infinity)
       }
-      .padding(.horizontal, 20)
-      .padding(.vertical, 8)
+      .padding(20)
     }
-    .background(Theme.bg)
+    .background(Theme.bg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .shadow(color: .black.opacity(0.18), radius: 20, y: 8)
+    .frame(maxHeight: 640)
     .sheet(isPresented: $showPrivacy) {
       NavigationStack {
         PrivacyView()

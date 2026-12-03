@@ -364,14 +364,14 @@ export function App() {
     );
   }
 
-  // First open, or the privacy summary changed: agree before using the app. An older server
-  // that doesn't send privacy_agreed never blocks.
-  if (authStatus.privacy_agreed === false) {
-    return <PrivacyAgreement signedIn={authStatus.authenticated} onAgreed={refreshAuth} />;
-  }
+  // First open, or the privacy summary changed: the kitchen is already on the server, so
+  // agree before using it. The app stays visible underneath, faded and inert.
+  // An older server that doesn't send privacy_agreed never blocks.
+  const privacyGate = authStatus.privacy_agreed === false;
 
   return (
-    <div className={page === "taste-lab" && !tasteHome ? "app is-taste" : "app"}>
+    <>
+    <div className={`${page === "taste-lab" && !tasteHome ? "app is-taste" : "app"}${privacyGate ? " is-privacy-gated" : ""}`} aria-hidden={privacyGate || undefined}>
       <aside className="sidebar">
         <div className="brand">{Copy.text("app.name")}</div>
         <nav className="side-nav">
@@ -389,7 +389,7 @@ export function App() {
         </nav>
       </aside>
       <div className="main" key={tabRootVersion}>
-        {!authStatus.authenticated && !guestNoticeDismissed && <Notice onDismiss={() => setGuestNoticeDismissed(true)}>Using a guest kitchen. Clearing browser data can lose access. <a href="/login">Sign in or create an account</a> to protect your data.</Notice>}
+        {!privacyGate && !authStatus.authenticated && !guestNoticeDismissed && <Notice onDismiss={() => setGuestNoticeDismissed(true)}>Using a guest kitchen. Clearing browser data can lose access. <a href="/login">Sign in or create an account</a> to protect your data.</Notice>}
         {emailNudge(authStatus) && !emailNoticeDismissed && page !== "account-security" && <Notice onDismiss={() => setEmailNoticeDismissed(true)}>
           {authStatus.has_email || authStatus.recovery_email ? Copy.text("ui.your.email.isnt.verified.yet") : "Your account has no email, so a forgotten password can't be reset."}{" "}
           <a href="/settings/account" onClick={(e) => { e.preventDefault(); go("/settings/account"); }}>{authStatus.has_email || authStatus.recovery_email ? "Verify email" : "Add email"}</a>
@@ -432,5 +432,7 @@ export function App() {
       )}
       <Tour />
     </div>
+    {privacyGate && <PrivacyAgreement signedIn={authStatus.authenticated} onAgreed={refreshAuth} />}
+    </>
   );
 }

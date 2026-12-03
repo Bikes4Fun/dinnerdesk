@@ -13,7 +13,8 @@ from typing import Any, Optional
 from app.db.database import now
 
 # The date the privacy summary last changed in a way that needs agreeing to again.
-# Keep this in sync with AuthAPI.privacyVersion in ios/dinnerdesk/AuthAPI.swift.
+# Keep this in sync with AuthAPI.privacyVersion in ios/dinnerdesk/AuthAPI.swift
+# and privacy.version in ios/dinnerdesk/copy.json (web and Android Agree).
 PRIVACY_VERSION = "2026-12-01"
 
 

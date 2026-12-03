@@ -88,10 +88,10 @@ fun AuthGate(content: @Composable () -> Unit) {
                 }
             }
             session.needsSignIn -> AuthView()
-            session.needsPrivacyAgreement -> PrivacyAgreement()
             else -> {
+                Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
-                    if (status.authenticated != true && !guestNoticeDismissed) {
+                    if (!session.needsPrivacyAgreement && status.authenticated != true && !guestNoticeDismissed) {
                         Column(Modifier.fillMaxWidth().background(Theme.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(Copy.text("ui.guest.data.can.be.lost"), style = Theme.subtitle, color = Theme.muted)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -105,9 +105,16 @@ fun AuthGate(content: @Composable () -> Unit) {
                         session.loadError?.let { ErrorBanner(it, Modifier.padding(16.dp)) }
                     }
                 }
-                LaunchedEffect(status.householdId) { session.checkTour() }
+                LaunchedEffect(status.householdId) { if (!session.needsPrivacyAgreement) session.checkTour() }
                 if (showSignIn) {
                     Sheet(onDismiss = { showSignIn = false; scope.launch { session.checkTour() } }) { AuthView(isSheet = true) }
+                }
+                if (session.needsPrivacyAgreement) {
+                    Box(
+                        Modifier.fillMaxSize().background(Theme.ink.copy(alpha = 0.45f)).padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { PrivacyAgreement() }
+                }
                 }
             }
         }

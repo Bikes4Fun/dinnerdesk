@@ -101,6 +101,7 @@
   "privacy.shared.3.title": "Google Fonts (website only)",
   "privacy.shared.3": "Your browser gets the website's fonts from Google, so Google sees your IP address and browser type. Never your kitchen.",
   "privacy.details.title": "The details",
+  "privacy.version": "2026-12-01",
   "privacy.agree.title": "Before you start",
   "privacy.agree.guest": "No account needed.",
   "privacy.agree.updated": "We've updated our privacy summary.",

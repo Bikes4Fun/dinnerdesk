@@ -645,12 +645,32 @@ struct RecipeDetailView: View {
             pageSwitch.padding(.horizontal)
 
             if tab == .overview {
-              VStack(alignment: .leading, spacing: 0) {
+              // One shared amount column, as wide as the longest amount (up to 160pt).
+              // A fixed one-line width clipped longer amounts and let blank amounts
+              // pull the name back to the left edge.
+              Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
                 ForEach(Array(recipe.ingredients.enumerated()), id: \.element.id) { i, ing in
-                  if i > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
-                  ingredientLine(ing, recipe: recipe).padding(.vertical, 8)
+                  if i > 0 {
+                    GridRow {
+                      Rectangle().fill(Theme.line).frame(height: 1).gridCellColumns(2)
+                    }
+                  }
+                  GridRow(alignment: .firstTextBaseline) {
+                    Text(scaleAmount(ing.quantity ?? "", from: recipe.servings, to: mealServings))
+                      .font(Theme.count.weight(.semibold))
+                      .foregroundStyle(Theme.ink)
+                      .multilineTextAlignment(.leading)
+                      .fixedSize(horizontal: false, vertical: true)
+                      .frame(maxWidth: 160, alignment: .leading)
+                      .padding(.vertical, 8)
+                    Text(ing.name)
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                      .fixedSize(horizontal: false, vertical: true)
+                      .padding(.vertical, 8)
+                  }
                 }
               }
+              .font(Theme.body)
               .padding(.horizontal)
             } else {
               if recipe.instructionsCustomized {
@@ -909,28 +929,6 @@ struct RecipeDetailView: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])
-  }
-
-  private func ingredientLine(_ ing: IngredientLine, recipe: RecipeDetail) -> some View {
-    let qty = scaleAmount(ing.quantity ?? "", from: recipe.servings, to: mealServings)
-    return ViewThatFits(in: .horizontal) {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        if !qty.isEmpty {
-          Text(qty).font(Theme.count.weight(.semibold)).foregroundStyle(Theme.ink)
-            .fixedSize(horizontal: true, vertical: false)
-        }
-        Text(ing.name).frame(maxWidth: .infinity, alignment: .leading)
-      }
-      VStack(alignment: .leading, spacing: 2) {
-        if !qty.isEmpty {
-          Text(qty).font(Theme.count.weight(.semibold)).foregroundStyle(Theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Text(ing.name).frame(maxWidth: .infinity, alignment: .leading)
-      }
-    }
-    .font(Theme.body)
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var servingAdjuster: some View {

@@ -2258,7 +2258,25 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .agree-check { display: flex; gap: 0.75rem; align-items: flex-start; margin: 1rem 0 0.25rem; line-height: 1.45; cursor: pointer; }
 .agree-check input { flex: none; width: 1.4rem; height: 1.4rem; margin: 0.1rem 0 0; accent-color: var(--accent-dark); }
 
-/* First-open privacy agreement (PrivacyAgreement.jsx). */
+/* First-open privacy sheet over the faded app (PrivacyAgreement.jsx). */
+.app.is-privacy-gated { pointer-events: none; user-select: none; }
+.privacy-scrim {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  padding: calc(1rem + var(--safe-top)) 1rem calc(1rem + var(--safe-bottom));
+  background: rgba(46, 26, 44, 0.45);
+  overflow: auto;
+}
+.privacy-sheet {
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  max-height: min(90dvh, 100%);
+  overflow-y: auto;
+  padding: 1.25rem 1.25rem 1.5rem;
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: 0 16px 48px rgba(46, 26, 44, 0.22);
+}
 .privacy-agreement .text-link { display: block; margin: 0.5rem auto 0; }
 .privacy-fine { text-align: center; font-size: 0.85rem; margin: 0.6rem 0 0.25rem; }
 
@@ -2287,27 +2305,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .signup-privacy { padding: 0; border: 0; background: none; margin: 0.75rem 0 0.5rem; }
 .signup-privacy .agree-check { margin-top: 0.75rem; }
 
-/* Wide screens: the first-open screen is a real page, not a 380px phone column (PrivacyAgreement.jsx).
-   Summary on the left, the button and links on the right, a proper title. */
-@media (min-width: 880px) {
-  .auth-pad.privacy-agreement { max-width: 940px; padding: 4rem 2.5rem 3rem; }
-  .privacy-agreement .auth-brand { text-align: left; padding: 0; }
-  .privacy-agreement .auth-title {
-    text-align: left; font-family: var(--display); font-size: 2.6rem; font-weight: 700;
-    color: var(--brand); margin: 0.5rem 0 0.25rem;
-  }
-  .privacy-agreement-intro { font-size: 1.15rem; margin: 0 0 1.75rem; }
-  .privacy-agreement-body {
-    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 3rem; align-items: start;
-  }
-  .privacy-agreement-body .privacy-summary { margin: 0; }
-  .privacy-agreement-actions {
-    position: sticky; top: 2rem; padding: 1.5rem; border: 1px solid var(--line);
-    border-radius: 18px; background: var(--surface);
-  }
-  .privacy-agreement-actions .privacy-device-note { margin-top: 0; }
-  .privacy-agreement-actions .btn-primary { margin-top: 0; }
+.privacy-agreement .auth-brand { text-align: left; padding: 0; }
+.privacy-agreement .auth-title {
+  text-align: left; font-family: var(--display); font-size: 1.7rem; font-weight: 700;
+  color: var(--brand); margin: 0.25rem 0 0.35rem;
 }
+.privacy-agreement-intro { margin: 0 0 0.75rem; }
+.privacy-agreement .privacy-summary { margin: 0 0 0.5rem; }
+.privacy-agreement .privacy-summary.is-compact h2 { margin: 0.75rem 0 0.3rem; }
+.privacy-agreement .privacy-fine { margin: 0.4rem 0 0; }
 
 /* Privacy page on wide screens: use the width instead of one long phone-width list. */
 @media (min-width: 880px) {
@@ -2315,17 +2321,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .privacy-summary:not(.is-compact) .privacy-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
   .privacy-summary:not(.is-compact) .privacy-rows li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
   .privacy-summary:not(.is-compact) .privacy-never { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-/* Phones: the first-open screen fits one browser screen (measured at 360-414px wide). */
-@media (max-width: 879px) {
-  .auth-pad.privacy-agreement { padding-top: 1rem; padding-bottom: calc(1rem + var(--safe-bottom)); }
-  .privacy-agreement .auth-brand { padding: 0; }
-  .privacy-agreement .auth-title { margin: 0.25rem 0 0.5rem; }
-  .privacy-agreement-intro { margin: 0 0 0.75rem; }
-  .privacy-agreement .privacy-summary { margin: 0 0 0.5rem; }
-  .privacy-agreement .privacy-summary.is-compact h2 { margin: 0.75rem 0 0.3rem; }
-  .privacy-agreement .privacy-fine { margin: 0.4rem 0 0; }
 }
 
 /* ===== Desktop: one page layout for every screen (from 880px wide) =====
