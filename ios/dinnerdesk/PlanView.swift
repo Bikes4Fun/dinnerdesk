@@ -259,33 +259,19 @@ struct PlanView: View {
   private func meal(_ slot: PlanSlot, plan: Plan, grid: Bool, photoWidth: CGFloat) -> some View {
     return Group {
       if grid && !editing && !typeSize.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: 8) {
-          photo(slot, side: nil)
-          HStack(alignment: .top, spacing: 8) {
-            title(slot, plan: plan)
-            if editing { selectionButton(slot) }
-          }
-          if editing { editControls(slot, plan: plan) }
-        }
+        tile(slot, placement: .under, side: nil)
       } else if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 12) {
-          HStack(alignment: .top) {
-            photo(slot, side: photoWidth)
-            Spacer()
-            if editing { selectionButton(slot) }
-          }
-          title(slot, plan: plan)
+          if editing { selectionButton(slot) }
+          tile(slot, placement: .under, side: photoWidth)
           if editing { editControls(slot, plan: plan) }
           else { scheduleButton(slot, plan: plan) }
         }
       } else {
         HStack(alignment: .top, spacing: 8) {
-          photo(slot, side: photoWidth)
+          if editing { selectionButton(slot) }
           VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-              title(slot, plan: plan).frame(maxWidth: .infinity, alignment: .leading)
-              if editing { selectionButton(slot) }
-            }
+            tile(slot, placement: .beside, side: photoWidth)
             if editing { editControls(slot, plan: plan) }
             else { scheduleButton(slot, plan: plan) }
           }
@@ -293,6 +279,28 @@ struct PlanView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The shared tile; the cooked button sits on the photo, and a cooked meal fades only its photo.
+  private func tile(_ slot: PlanSlot, placement: RecipeTileMeta.Placement, side: CGFloat?) -> some View {
+    NavigationLink {
+      RecipeDetailView(id: slot.recipeId)
+    } label: {
+      RecipeTile(
+        name: slot.recipeName,
+        photoPath: slot.photoPath,
+        photoSide: side,
+        photoOpacity: slot.cooked ? 0.45 : 1,
+        minutes: slot.cookingMinutes,
+        meta: RecipeTileMeta(placement: placement, showServings: !editing, servings: slot.servings)
+      ) {
+        if !editing {
+          RecipeTileCookedButton(on: slot.cooked) { Task { await store.toggleCooked(slot) } }
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityValue(slot.cooked ? "Cooked" : "")
   }
 
   private func selectAllButton(_ plan: Plan) -> some View {
@@ -423,58 +431,6 @@ struct PlanView: View {
     .buttonStyle(.plain)
     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
-  }
-
-  private func title(_ slot: PlanSlot, plan: Plan) -> some View {
-    NavigationLink {
-      RecipeDetailView(id: slot.recipeId)
-    } label: {
-      VStack(alignment: .leading, spacing: 4) {
-        RecipeCardName(name: slot.recipeName)
-        if !editing {
-          RecipeCardServings(servings: slot.servings)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }.buttonStyle(.plain)
-    .accessibilityValue(slot.cooked ? "Cooked" : "")
-  }
-
-  /// `side` locks a square of that size. Nil fills the column and stays square.
-  private func photo(_ slot: PlanSlot, side: CGFloat?) -> some View {
-    let square = Color.clear.aspectRatio(1, contentMode: .fit)
-    return Group {
-      if let side {
-        square.frame(width: side, height: side)
-      } else {
-        square.frame(maxWidth: .infinity)
-      }
-    }
-    .overlay {
-        NavigationLink {
-          RecipeDetailView(id: slot.recipeId)
-        } label: {
-          // Only the photo fades for a cooked meal; faded text would fail contrast.
-          RecipePhoto(path: slot.photoPath, fill: true)
-            .opacity(slot.cooked ? 0.45 : 1)
-        }.buttonStyle(.plain)
-        // The name beside it opens the same recipe, so VoiceOver stops there once, not twice.
-        .accessibilityHidden(true)
-      }
-      .overlay(alignment: .topTrailing) {
-        if !editing {
-          Button {
-            Task { await store.toggleCooked(slot) }
-          } label: {
-            Image(systemName: slot.cooked ? "checkmark.circle.fill" : "circle")
-              .font(.title3).foregroundStyle(slot.cooked ? Theme.accent : .white)
-              .shadow(color: .black.opacity(0.35), radius: 2).padding(8)
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(slot.cooked ? "Mark \(slot.recipeName) not cooked" : "Mark \(slot.recipeName) cooked")
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 }
 
@@ -724,40 +680,21 @@ func dayTitle(_ start: String, _ index: Int) -> String {
   return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
 }
 
-/// Shared presentation for suggested meals in the plan review and Taste Lab.
-struct SuggestedMealTile<Photo: View>: View {
+/// Suggested meals in the plan review and Taste Lab: the shared tile with a swap button.
+struct SuggestedMealTile: View {
   let name: String
+  var photoPath: String?
   let minutes: Int?
   var selection = false
   var swap: (() -> Void)?
   var swapDisabled = false
-  @ViewBuilder let photoContent: () -> Photo
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Color.clear.aspectRatio(1, contentMode: .fit)
-        .overlay { photoContent() }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(alignment: .topTrailing) {
-          if let swap {
-            Button(action: swap) {
-              Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                .frame(width: 28, height: 28)
-                .background(Theme.surface, in: Circle())
-                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(swapDisabled)
-            .accessibilityLabel("Swap meal: \(name)")
-          }
-        }
-      VStack(alignment: .leading, spacing: 4) {
-        RecipeCardName(name: name)
-        if let minutes { Text("\(minutes) min").font(Theme.subtitle).foregroundStyle(Theme.muted) }
-        if selection { Text(Copy.text("ui.your.selection")).font(Theme.subtitle).foregroundStyle(Theme.muted) }
-      }
+    RecipeTile(
+      name: name, photoPath: photoPath, minutes: minutes,
+      meta: RecipeTileMeta(showYourSelection: true, yourSelection: selection)
+    ) {
+      if let swap { RecipeTileSwapButton(action: swap, disabled: swapDisabled) }
     }
   }
 }
@@ -788,17 +725,15 @@ struct SuggestedPlanReview: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 12) {
               ForEach(store.proposal?.slots ?? []) { slot in
-                SuggestedMealTile(name: slot.recipeName,
-                                  minutes: slot.cookingMinutes,
-                                  selection: store.proposal?.suggestedRecipeIds?.contains(slot.recipeId) != true,
-                                  swap: store.proposal?.suggestedRecipeIds?.contains(slot.recipeId) == true ? { swapping = slot } : nil,
-                                  swapDisabled: store.proposal?.status != "suggested") {
-                  NavigationLink { RecipeDetailView(id: slot.recipeId) } label: {
-                    RecipePhoto(path: slot.photoPath, fill: true)
-                  }
-                  .buttonStyle(.plain)
-                  .accessibilityLabel("Open \(slot.recipeName)")
+                NavigationLink { RecipeDetailView(id: slot.recipeId) } label: {
+                  SuggestedMealTile(name: slot.recipeName,
+                                    photoPath: slot.photoPath,
+                                    minutes: slot.cookingMinutes,
+                                    selection: store.proposal?.suggestedRecipeIds?.contains(slot.recipeId) != true,
+                                    swap: store.proposal?.suggestedRecipeIds?.contains(slot.recipeId) == true ? { swapping = slot } : nil,
+                                    swapDisabled: store.proposal?.status != "suggested")
                 }
+                .buttonStyle(.plain)
               }
             }
             Group {
@@ -992,14 +927,9 @@ private struct ProposalSwapPicker: View {
               else { error = store.proposalError; store.proposalError = nil }
             }
           } label: {
-            HStack(alignment: .top, spacing: 12) {
-              RecipePhoto(path: option.photoPath, fill: true).frame(width: 70, height: 70)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-              VStack(alignment: .leading, spacing: 6) {
-                RecipeCardName(name: option.name)
-                if let minutes = option.cookingMinutes { Text("\(minutes) min").font(Theme.subtitle).foregroundStyle(Theme.muted) }
-              }
-            }.frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Theme.ink)
+            RecipeTile(name: option.name, photoPath: option.photoPath, minutes: option.cookingMinutes,
+                       meta: RecipeTileMeta(placement: .beside))
+              .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Theme.ink)
           }.buttonStyle(.plain).disabled(saving || loading)
           Divider().overlay(Theme.line)
         }

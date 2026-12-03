@@ -4,6 +4,7 @@ import { go } from "./nav.js";
 import { ALLERGENS, AVOIDS, DIETS, DIET_LABELS, TIMES, cleanDiets, toggleAvoid, toggleDiet } from "./diet.js";
 import { Notice } from "./Notice.jsx";
 import FoodPhoto from "./FoodPhoto.jsx";
+import { RecipeTile } from "./RecipeTile.jsx";
 import "./quick-start.css";
 import { Copy } from "./Copy.js";
 
@@ -313,11 +314,7 @@ export function Tour() {
               <ul className="qs-meals">
                 {slots.map((s) => (
                   <li key={s.id}>
-                    <FoodPhoto path={s.photo_path} />
-                    <div>
-                      <strong>{s.recipe_name}</strong>
-                      {s.cooking_minutes ? <span>{s.cooking_minutes} min</span> : null}
-                    </div>
+                    <RecipeTile name={s.recipe_name} photoPath={s.photo_path} minutes={s.cooking_minutes} metaPlacement="beside" openEnabled={false} />
                     {proposal.suggested_recipe_ids?.includes(s.recipe_id) && (
                       <button type="button" className="qs-swap" disabled={busy} aria-label={`Swap ${s.recipe_name}`} onClick={() => swap(s)}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3" /></svg>Swap

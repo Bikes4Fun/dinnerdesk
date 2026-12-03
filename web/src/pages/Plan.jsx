@@ -1,4 +1,5 @@
 import FoodPhoto from "../FoodPhoto.jsx";
+import { RecipeTile, RecipeTileCookedButton, RecipeTileSwapButton } from "../RecipeTile.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { Icon } from "../icons.jsx";
@@ -237,16 +238,12 @@ export function Plan() {
         <div className={grid ? "plan-meal-grid" : "plan-meal-list"}>
           {plan.slots.filter((s) => groupOf(s) === day).sort((a, b) => a.id - b.id).map((slot) => <article key={slot.id} className={`plan-meal${grid ? " grid" : ""}${editing ? " editing" : ""}${slot.cooked ? " is-cooked" : ""}`}>
             {editing && <label className="meal-select"><input aria-label={`Select ${slot.recipe_name}`} type="checkbox" checked={selected.has(slot.id)} onChange={() => toggleSelection(slot.id)} /></label>}
-            <div className={`meal-photo-wrap${slot.cooked ? " plan-completed" : ""}`}>
-              <button type="button" className="meal-photo-btn" aria-label={`Open ${slot.recipe_name}`} onClick={() => go(`/recipes/${slot.recipe_id}`)}>
-                <FoodPhoto path={slot.photo_path} />
-              </button>
-              {!editing && <button type="button" className="meal-check" disabled={busy} aria-pressed={slot.cooked} aria-label={slot.cooked ? "Mark not cooked" : "Mark cooked"} onClick={() => act(() => patch(slot, { cooked: !slot.cooked }))}>{slot.cooked && <Icon name="check" size={14} />}</button>}
-            </div>
+            <div className="meal-body">
+            <RecipeTile name={slot.recipe_name} photoPath={slot.photo_path} recipeId={slot.recipe_id} minutes={slot.cooking_minutes}
+              metaPlacement={grid ? "under" : "beside"} photoOpacity={slot.cooked ? 0.55 : 1}
+              overlays={!editing ? <RecipeTileCookedButton on={Boolean(slot.cooked)} onClick={() => { if (!busy) act(() => patch(slot, { cooked: !slot.cooked })); }} /> : null} />
             <div className="meal-copy">
-              <button type="button" className={`meal-title${slot.cooked ? " plan-completed" : ""}`} onClick={() => go(`/recipes/${slot.recipe_id}`)}><strong>{slot.recipe_name}</strong></button>
               {!editing && <>
-                {slot.cooking_minutes ? <span className="meal-time">{slot.cooking_minutes} min</span> : null}
                 {!grid && <button type="button" className="meal-schedule" disabled={busy} aria-label={`Schedule ${slot.recipe_name}`} onClick={() => schedule(slot)}><Icon name="calendar" size={15} /> {slot.day_index == null ? "Schedule" : new Date(`${slotDate(plan, slot.day_index)}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</button>}
               </>}
         
@@ -271,6 +268,7 @@ export function Plan() {
                 {slot.rating < 0 && <Tip id="plan.disliked">Won’t be suggested again.</Tip>}
               </>}
             </div>
+            </div>
           </article>)}
         </div>
       </section>)}
@@ -293,17 +291,9 @@ export function Plan() {
         <div className="sp-grid">
         {proposal.slots.map((s) => {
           const swappable = proposal.suggested_recipe_ids?.includes(s.recipe_id);
-          return <div key={s.id} className="proposal-meal">
-            <div className="proposal-photo">
-              <button type="button" className="proposal-open" aria-label={`Open ${s.recipe_name}`} onClick={() => go(`/recipes/${s.recipe_id}`)}>
-                <FoodPhoto path={s.photo_path} />
-              </button>
-              {swappable && <button type="button" className="proposal-swap" aria-label={`Swap meal: ${s.recipe_name}`} disabled={busy || proposal.status !== "suggested"} onClick={() => { setSwapping(s); setSwapQuery(""); setSwapOptions([]); }}>⟳</button>}
-            </div>
-            <strong>{s.recipe_name}</strong>
-            {s.cooking_minutes ? <span className="muted">{s.cooking_minutes} min</span> : null}
-            {!swappable && <span className="muted">{Copy.text("ui.your.selection")}</span>}
-          </div>;
+          return <RecipeTile key={s.id} name={s.recipe_name} photoPath={s.photo_path} recipeId={s.recipe_id} minutes={s.cooking_minutes}
+            showYourSelection yourSelection={!swappable}
+            overlays={swappable ? <RecipeTileSwapButton disabled={busy || proposal.status !== "suggested"} onClick={() => { setSwapping(s); setSwapQuery(""); setSwapOptions([]); }} /> : null} />;
         })}
         </div>
         <div className="proposal-actions">
@@ -332,7 +322,8 @@ export function Plan() {
       <p>Replace {swapping.recipe_name}</p>
       <input style={{width: "100%", boxSizing: "border-box"}} aria-label={Copy.text("ui.search.replacement.meals")} placeholder={Copy.text("ui.search.meals.or.ingredients")} value={swapQuery} onChange={(e) => setSwapQuery(e.target.value)} />
       {swapError && <p role="alert">{swapError}</p>}
-      {swapLoading ? <p>Loading…</p> : swapOptions.length === 0 ? <p>No matching meals. Try another search or loosen Settings → Filters.</p> : swapOptions.map((option) => <button key={option.id} className="list-link" disabled={busy} onClick={() => act(async () => { setProposal(await api.swapSuggestion(proposal.id, swapping.id, option.id)); setSwapping(null); })}>{option.name}{option.cooking_minutes ? ` · ${option.cooking_minutes} min` : ""}</button>)}
+      {swapLoading ? <p>Loading…</p> : swapOptions.length === 0 ? <p>No matching meals. Try another search or loosen Settings → Filters.</p> : swapOptions.map((option) => <RecipeTile key={option.id} name={option.name} photoPath={option.photo_path} minutes={option.cooking_minutes}
+        metaPlacement="beside" openEnabled={!busy} onOpen={() => act(async () => { setProposal(await api.swapSuggestion(proposal.id, swapping.id, option.id)); setSwapping(null); })} />)}
       <button onClick={() => setSwapping(null)}>Cancel</button>
     </section></div>}
     {placing && <div className="sheet-backdrop" role="presentation"><section className="schedule-sheet" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
