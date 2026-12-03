@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.domain.ingredient_review import (
     broad_key,
+    preparation_variant_key,
     build_proposals,
     collect_flagged_recipes,
     ingredient_core,
@@ -126,6 +127,22 @@ def test_extracts_name_from_inline_quantity():
     assert broad_key("green bell peppers") == "green bell pepper"
     assert broad_key("red bell peppers") != broad_key("green bell peppers")
     assert broad_key("yellow onion") != broad_key("onion")
+
+
+def test_parsley_preparation_variants_keep_distinct_grocery_forms():
+    names = [
+        "chopped fresh parsley",
+        "chopped fresh parsley, for garnish (optional)",
+        "chopped parsley",
+        "chopped parsley for garnish",
+        "fresh parsley, chopped",
+        "parsley for garnish",
+    ]
+    assert {preparation_variant_key(name) for name in names} == {"parsley"}
+    assert {broad_key(name) for name in names} == {"parsley"}
+    assert preparation_variant_key("small bunch italian (flat-leaf) parsley") == "italian (flat-leaf) parsley"
+    for name in ("italian (flat-leaf) parsley", "parsley flakes", "minced parsley, or basil, optional"):
+        assert preparation_variant_key(name) != "parsley"
 
 
 def test_scans_all_sources_and_skips_plural_only_group(tmp_path):

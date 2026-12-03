@@ -45,7 +45,11 @@ fun ReviewedBadge(detail: Boolean = false) {
 
 @Composable
 fun RecipeStatusLine(minutes: Int?, reviewed: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        Modifier.heightIn(min = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (minutes != null && minutes > 0) Text("$minutes min", style = Theme.count, color = Theme.muted)
         if (reviewed) {
             if (minutes != null && minutes > 0) Text("·", style = Theme.count, color = Theme.muted)
