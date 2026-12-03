@@ -332,7 +332,7 @@ fun RecipeTile(
     val rootMod = Modifier
         .fillMaxWidth()
         .then(
-            if (menuItems.isNotEmpty() || canOpen) {
+            if (menuItems.isNotEmpty() || (canOpen && onOpen != null)) {
                 Modifier.combinedClickable(
                     onClick = { if (canOpen) onOpen?.invoke() },
                     onLongClick = { if (menuItems.isNotEmpty()) menu = true },
