@@ -2,6 +2,7 @@
 from functools import cached_property
 
 from app.db.seed import pantry_catalog
+from app.domain.grocery import IngredientQuantityTypes, coerce_qty_name
 from app.domain.ingredients import zone_for
 from app.domain.pantry_catalog import ingredient_name, item_key
 
@@ -78,6 +79,44 @@ class PublicIngredients:
             if key and key not in self.edits and key not in items:
                 items[key] = {"key": key, "name": name, "zone": zone_for(name), "quantity_type": ""}
         return items
+
+    def quantity_review_flags(self, db) -> list[dict]:
+        """Find live catalog recipe measurements that differ from explicitly saved types."""
+        if not any(edit["zone"] is not None and edit["quantity_type"] for edit in self.edits.values()):
+            return []
+        flags = []
+        seen = set()
+        for row in db.execute(
+            """SELECT r.id, r.name, r.source_url, i.canonical_name, ri.quantity, ri.unit
+               FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id = r.id
+               JOIN ingredients i ON i.id = ri.ingredient_id
+               WHERE r.household_id IS NULL
+               ORDER BY r.name, r.id, ri.sort"""
+        ):
+            quantity = " ".join(filter(None, (row["quantity"], row["unit"]))).strip()
+            item = self.match(row["canonical_name"])
+            if item is None:
+                quantity, name = coerce_qty_name(quantity, row["canonical_name"])
+                item = self.match(name)
+            expected = item["quantity_type"] if item else ""
+            if not expected or IngredientQuantityTypes.matches(quantity, expected):
+                continue
+            key = (row["id"], item["key"], quantity)
+            if key in seen:
+                continue
+            seen.add(key)
+            actual = f'“{quantity}”' if quantity else "no measurement"
+            flags.append({
+                "recipe_id": row["id"],
+                "name": row["name"],
+                "source": "Catalog",
+                "source_url": row["source_url"],
+                "raw": quantity,
+                "ingredient_name": item["name"],
+                "reason": "Ingredient measurement mismatch",
+                "note": f'{item["name"]} uses {actual}. The catalog unit is {expected}.',
+            })
+        return flags
 
 
 def save_ingredient_edit(

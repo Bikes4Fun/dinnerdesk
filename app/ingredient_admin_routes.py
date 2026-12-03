@@ -1,4 +1,5 @@
 """Manual editing of shared ingredient choices."""
+from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -9,6 +10,7 @@ from app.db.database import transaction
 from app.db.ingredient_catalog import PublicIngredients, catalog_key, save_ingredient_edit
 from app.deps import AdminDep, DbDep
 from app.domain.grocery import IngredientQuantityTypes, combine_quantities
+from app.domain.ingredient_review import preparation_variant_key
 from app.domain.ingredients import pantry_key
 
 router = APIRouter(prefix="/admin/ingredients")
@@ -22,6 +24,7 @@ class IngredientEdit(BaseModel):
 
 class IngredientCombine(BaseModel):
     target_key: str = Field(min_length=1, max_length=150)
+    source_keys: list[str] = Field(default_factory=list)
 
 
 def _public_recipe_rows(db):
@@ -72,6 +75,8 @@ def list_public_ingredients(_admin=AdminDep, db=DbDep):
             prev = existing["quantity"]
             existing["quantity"] = combine_quantities([prev, qty] if prev else [qty])
 
+    review_keys = {key: preparation_variant_key(item["name"]) for key, item in items.items()}
+    review_counts = Counter(review_keys.values())
     out = []
     for item in items.values():
         key = item["key"]
@@ -81,6 +86,7 @@ def list_public_ingredients(_admin=AdminDep, db=DbDep):
         )
         out.append({
             **item,
+            "duplicate_group": review_keys[key] if review_counts[review_keys[key]] > 1 else "",
             "quantity_type": item.get("quantity_type") or "",
             "suggested_quantity_type": suggested,
             "recipes": recipes,
@@ -137,14 +143,18 @@ def remove_public_ingredient(key: str, _admin=AdminDep, db=DbDep):
 
 @router.post("/combine")
 def combine_public_ingredients(key: str, body: IngredientCombine, _admin=AdminDep, db=DbDep):
-    if key == body.target_key:
+    source_keys = list(dict.fromkeys([key, *body.source_keys]))
+    if body.target_key in source_keys:
         raise HTTPException(400, "Choose a different ingredient to keep.")
     with transaction(db):
         db.execute("LOCK TABLE public_ingredient_edits IN SHARE ROW EXCLUSIVE MODE")
         items = _inventory(db, PublicIngredients(db))
-        source = _require(items, key)
+        sources = [_require(items, source_key) for source_key in source_keys]
         target = _require(items, body.target_key)
-        qty_type = target.get("quantity_type") or source.get("quantity_type") or ""
+        qty_type = target["quantity_type"] or next(
+            (source["quantity_type"] for source in sources if source["quantity_type"]), ""
+        )
         save_ingredient_edit(db, target["key"], target["name"], target["zone"], quantity_type=qty_type)
-        save_ingredient_edit(db, key, source["name"], None, target["key"])
+        for source in sources:
+            save_ingredient_edit(db, source["key"], source["name"], None, target["key"])
     return {"ok": True}
