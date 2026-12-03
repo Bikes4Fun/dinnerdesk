@@ -773,9 +773,7 @@ struct TasteLabView: View {
         if lab.swapFrom == nil { banner }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 12) {
           ForEach(lab.plan) { r in
-            SuggestedMealTile(name: r.name, minutes: r.mins, swap: { lab.openSwap(r.id) }) {
-              RecipePhoto(path: r.photo, fill: true)
-            }
+            SuggestedMealTile(name: r.name, photoPath: r.photo, minutes: r.mins, swap: { lab.openSwap(r.id) })
             .overlay(alignment: .topLeading) {
               SaveForLater(recipeID: r.recipeId, name: r.name, small: true).padding(8)
             }
