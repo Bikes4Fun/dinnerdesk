@@ -614,6 +614,18 @@ class IngredientQuantityTypes(IngredientQuantities):
         return cls._unit_from_tail(s[amt.end() :].lstrip())
 
     @classmethod
+    def matches(cls, quantity: str, expected: str) -> bool:
+        """Every measurement on an ingredient line must use the saved catalog type."""
+        for part in quantity.split(" + "):
+            detected = cls.measure_type(part)
+            if not detected:
+                parsed = cls.parse_qty(part)
+                detected = cls.normalize(parsed[1]) if parsed else ""
+            if detected != expected:
+                return False
+        return True
+
+    @classmethod
     def suggest(cls, name: str, zone: str, quantities: list[str]) -> str:
         """Suggest a quantity type from recipe measurements, falling back to name/zone."""
         counts: dict[str, int] = {}

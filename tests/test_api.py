@@ -2993,6 +2993,50 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         assert client.post(url, json=item).status_code == 403
 
 
+def test_catalog_measurement_mismatches_follow_recipe_and_ingredient_edits(tmp_path):
+    from app.db.database import connect
+
+    with _client(tmp_path) as client:
+        ingredients_url = "/api/admin/ingredients"
+        flags_url = "/api/dev/ingredient-review/flagged"
+
+        def flags():
+            response = client.get(flags_url, params={"check_measurements": True})
+            assert response.status_code == 200
+            return next((group["recipes"] for group in response.json()["reasons"]
+                         if group["reason"] == "Ingredient measurement mismatch"), [])
+
+        def save_recipe(quantities):
+            response = client.patch("/api/recipes/1", json={"ingredients": [
+                {"name": "cilantro", "quantity": quantity} for quantity in quantities
+            ]})
+            assert response.status_code == 200
+
+        save_recipe(["1 teaspoon", "1/2 cup", "1", "", "2 bunches", "1 teaspoon"])
+        assert flags() == []
+        item = next(item for item in client.get(ingredients_url).json()["items"]
+                    if item["name"] == "cilantro")
+        assert client.put(ingredients_url, params={"key": item["key"]}, json={
+            "name": "fresh cilantro", "zone": "produce", "quantity_type": "bunches",
+        }).status_code == 200
+
+        assert all(group["reason"] != "Ingredient measurement mismatch"
+                   for group in client.get(flags_url).json()["reasons"])
+        issues = flags()
+        assert [issue["raw"] for issue in issues] == ["1 teaspoon", "1/2 cup", "1", ""]
+        assert all(issue["recipe_id"] == 1 and issue["ingredient_name"] == "fresh cilantro"
+                   for issue in issues)
+        assert issues[-1]["note"] == "fresh cilantro uses no measurement. The catalog unit is bunch."
+
+        save_recipe(["1 bunch", "2 bunches"])
+        assert flags() == []
+        with connect() as db:
+            db.execute("UPDATE recipe_ingredients SET quantity = ? WHERE recipe_id = 1 AND sort = 0",
+                       ("1 bunch + 1 tsp",))
+            db.commit()
+        assert [issue["raw"] for issue in flags()] == ["1 bunch + 1 tsp"]
+
+
 def test_admin_ingredients_show_recipes_and_editable_quantity_type(tmp_path):
     from app.db.database import connect
 

@@ -209,7 +209,9 @@ export const api = {
   putDevNotes: (id, text) =>
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
-  flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  flaggedRecipes: (checkMeasurements = false) => req(
+    `/api/dev/ingredient-review/flagged${checkMeasurements ? "?check_measurements=true" : ""}`
+  ),
   recipeDrafts: () => request("/api/admin/recipe-drafts"),
   adminIngredients: () => request("/api/admin/ingredients"),
   saveAdminIngredient: (item, key) => request(key ? `/api/admin/ingredients?key=${encodeURIComponent(key)}` : "/api/admin/ingredients",
