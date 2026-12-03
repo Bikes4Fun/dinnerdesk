@@ -434,3 +434,199 @@ def merge_grocery(
     aisle_order = {aisle: index for index, aisle in enumerate(AISLES)}
     lines.sort(key=lambda x: (aisle_order.get(x["aisle"], 9), x["name"]))
     return lines
+
+
+QUANTITY_TYPE_ALIASES = {
+    **_UNIT_ALIASES,
+    "count": "count",
+    "item": "count",
+    "items": "count",
+    "# of items": "count",
+    "each": "count",
+    "unit": "count",
+    "units": "count",
+    "whole": "count",
+    "pkg": "pkg",
+    "pkgs": "pkg",
+    "package": "pkg",
+    "packages": "pkg",
+    "jar": "jar",
+    "jars": "jar",
+    "bag": "bag",
+    "bags": "bag",
+    "box": "box",
+    "boxes": "box",
+    "bottle": "bottle",
+    "bottles": "bottle",
+    "quart": "quart",
+    "quarts": "quart",
+    "qt": "quart",
+    "qts": "quart",
+    "gallon": "gallon",
+    "gallons": "gallon",
+    "gal": "gallon",
+    "slice": "slice",
+    "slices": "slice",
+    "g": "g",
+    "gram": "g",
+    "grams": "g",
+    "kg": "kg",
+    "kilogram": "kg",
+    "kilograms": "kg",
+    "ml": "ml",
+    "milliliter": "ml",
+    "milliliters": "ml",
+    "l": "l",
+    "liter": "l",
+    "liters": "l",
+}
+
+_COUNT_WORDS = frozenset(
+    {
+        "large",
+        "medium",
+        "small",
+        "whole",
+        "fillet",
+        "fillets",
+        "filet",
+        "filets",
+        "breast",
+        "breasts",
+        "thigh",
+        "thighs",
+        "chop",
+        "chops",
+        "steak",
+        "steaks",
+        "piece",
+        "pieces",
+        "link",
+        "links",
+        "patty",
+        "patties",
+        "ear",
+        "ears",
+    }
+)
+_IGNORED_MEASURE_UNITS = frozenset({"pinch", "pinches", "dash", "dashes"})
+_LEADING_PAREN = re.compile(r"^\(\s*[^)]*\)")
+_UNIT_PRIORITY = {
+    u: idx
+    for idx, u in enumerate(
+        (
+            "l",
+            "ml",
+            "kg",
+            "g",
+            "tsp",
+            "tbsp",
+            "cup",
+            "fl oz",
+            "gallon",
+            "quart",
+            "pint",
+            "slice",
+            "clove",
+            "head",
+            "bunch",
+            "count",
+            "oz",
+            "lb",
+            "bottle",
+            "box",
+            "bag",
+            "jar",
+            "pkg",
+            "can",
+        )
+    )
+}
+_NAME_COUNT_RE = re.compile(
+    r"\b(?:eggs?|fillets?|filets?|breasts?|thighs?|chops?|steaks?|burgers?|patt(?:y|ies)|"
+    r"sausages?|hot dogs?|buns?|rolls?|bagels?|pitas?|tortillas?|avocados?|onions?|"
+    r"shallots?|lemons?|limes?|oranges?|apples?|bananas?|pears?|peaches?|plums?|"
+    r"potatoes?|sweet potatoes?|tomatoes?|peppers?|cucumbers?|zucchini|eggplant|squash)\b"
+)
+_NAME_LIQUID_RE = re.compile(
+    r"\b(?:oil|vinegar|broth|stock|milk|cream|juice|wine|sauce|syrup|honey|dressing|marinara|salsa)\b"
+)
+
+
+def normalize_quantity_type(raw: str) -> str:
+    """Normalize standard quantity types while preserving custom values."""
+    cleaned = _collapse_ws(raw).lower().rstrip(".")
+    if not cleaned:
+        return ""
+    return QUANTITY_TYPE_ALIASES.get(cleaned, cleaned[:40])
+
+
+def measure_unit_from_quantity(text: str) -> str:
+    """Extract the unit / quantity type from a single recipe measurement string."""
+    s = normalize_vulgar(text)
+    if not s:
+        return ""
+    amt = _AMOUNT_RE.match(s)
+    if not amt:
+        return ""
+    rest = s[amt.end() :].lstrip()
+    while m := _LEADING_PAREN.match(rest):
+        rest = rest[m.end() :].lstrip()
+    if not rest:
+        return "count"
+    of_at = re.search(r"\sof\b", rest, flags=re.I)
+    if of_at:
+        rest = rest[: of_at.start()].strip()
+    if not rest:
+        return "count"
+    words = rest.lower().rstrip(".").split()
+    if not words:
+        return "count"
+    if len(words) >= 2:
+        two = f"{words[0].rstrip('.')} {words[1].rstrip('.')}"
+        if two in QUANTITY_TYPE_ALIASES:
+            return QUANTITY_TYPE_ALIASES[two]
+    first = words[0].rstrip(".,")
+    if first in _IGNORED_MEASURE_UNITS:
+        return ""
+    if first in _COUNT_WORDS:
+        return "count"
+    if first in QUANTITY_TYPE_ALIASES:
+        return QUANTITY_TYPE_ALIASES[first]
+    return ""
+
+
+def suggest_quantity_type(name: str, zone: str, quantities: list[str]) -> str:
+    """Suggest a quantity type from recipe measurements, falling back to name/zone hints."""
+    counts: dict[str, int] = {}
+    for raw in quantities:
+        for part in (raw or "").split(" + "):
+            unit = measure_unit_from_quantity(part)
+            if unit:
+                counts[unit] = counts.get(unit, 0) + 1
+    if counts:
+        return max(counts, key=lambda u: (counts[u], _UNIT_PRIORITY.get(u, -1), u))
+    lowered = pantry_key(name)
+    if re.search(r"\bcanned\b", lowered):
+        return "can"
+    if re.search(r"\bjar(?:red)?\b", lowered):
+        return "jar"
+    if zone == "freezer" and re.search(r"\bfrozen\b", lowered):
+        return "bag"
+    if re.search(r"\bgarlic\b", lowered):
+        return "clove"
+    if re.search(r"\b(?:cilantro|parsley|dill|mint|basil|scallions?|green onions?|kale|chard)\b", lowered):
+        return "bunch"
+    if re.search(r"\b(?:lettuce|romaine|cabbage|cauliflower|broccoli)\b", lowered):
+        return "head"
+    if _NAME_COUNT_RE.search(lowered):
+        return "count"
+    if _NAME_LIQUID_RE.search(lowered):
+        return "cup"
+    if zone == "spices":
+        return "tsp"
+    if zone == "produce":
+        return "count"
+    if zone in ("fridge", "freezer"):
+        return "oz"
+    return "count"

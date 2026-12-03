@@ -8,6 +8,7 @@ from app.db.catalog import public_recipe_sql
 from app.db.database import transaction
 from app.db.ingredient_catalog import PublicIngredients, catalog_key, save_ingredient_edit
 from app.deps import AdminDep, DbDep
+from app.domain.grocery import combine_quantities, normalize_quantity_type, suggest_quantity_type
 from app.domain.ingredients import pantry_key
 
 router = APIRouter(prefix="/admin/ingredients")
@@ -16,21 +17,28 @@ router = APIRouter(prefix="/admin/ingredients")
 class IngredientEdit(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     zone: Literal["produce", "fridge", "freezer", "dry", "spices"]
+    quantity_type: str = Field(default="", max_length=40)
 
 
 class IngredientCombine(BaseModel):
     target_key: str = Field(min_length=1, max_length=150)
 
 
-def _inventory(db, catalog):
+def _public_recipe_rows(db):
     public_sql, args = public_recipe_sql("r")
-    rows = db.execute(
-        f"""SELECT DISTINCT i.canonical_name FROM ingredients i
+    return db.execute(
+        f"""SELECT r.id AS recipe_id, r.name AS recipe_name, i.canonical_name, ri.quantity
+           FROM ingredients i
            JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
            JOIN recipes r ON r.id = ri.recipe_id
-           WHERE r.household_id IS NULL AND {public_sql} ORDER BY i.canonical_name""",
+           WHERE r.household_id IS NULL AND {public_sql}
+           ORDER BY r.name, r.id, ri.sort""",
         args,
-    )
+    ).fetchall()
+
+
+def _inventory(db, catalog):
+    rows = _public_recipe_rows(db)
     return catalog.admin_items([row["canonical_name"] for row in rows])
 
 
@@ -42,8 +50,40 @@ def _require(items, key):
 
 @router.get("")
 def list_public_ingredients(_admin=AdminDep, db=DbDep):
-    items = _inventory(db, PublicIngredients(db))
-    return {"items": sorted(items.values(), key=lambda row: row["name"].casefold())}
+    catalog = PublicIngredients(db)
+    rows = _public_recipe_rows(db)
+    items = catalog.admin_items([row["canonical_name"] for row in rows])
+    recipes_by_key: dict[str, dict[int, dict]] = {}
+    quantities_by_key: dict[str, list[str]] = {}
+    for row in rows:
+        name = row["canonical_name"]
+        key = catalog_key(catalog.target(name) or name)
+        if key not in items:
+            continue
+        qty = (row["quantity"] or "").strip()
+        if qty:
+            quantities_by_key.setdefault(key, []).append(qty)
+        by_recipe = recipes_by_key.setdefault(key, {})
+        rid = int(row["recipe_id"])
+        existing = by_recipe.get(rid)
+        if existing is None:
+            by_recipe[rid] = {"id": rid, "name": row["recipe_name"], "quantity": qty}
+        elif qty:
+            prev = existing["quantity"]
+            existing["quantity"] = combine_quantities([prev, qty] if prev else [qty])
+
+    out = []
+    for item in items.values():
+        key = item["key"]
+        recipes = sorted(recipes_by_key.get(key, {}).values(), key=lambda r: (r["name"].casefold(), r["id"]))
+        suggested = suggest_quantity_type(item["name"], item["zone"], quantities_by_key.get(key, []))
+        out.append({
+            **item,
+            "quantity_type": item.get("quantity_type") or "",
+            "suggested_quantity_type": suggested,
+            "recipes": recipes,
+        })
+    return {"items": sorted(out, key=lambda row: row["name"].casefold())}
 
 
 def _save(db, body, original_key=None):
@@ -56,12 +96,19 @@ def _save(db, body, original_key=None):
         catalog = PublicIngredients(db)
         items = _inventory(db, catalog)
         original = _require(items, original_key) if original_key is not None else None
-        if key != original_key and (key in items or catalog.target(name)):
+        target_name = catalog.target(name)
+        if key != original_key and (
+            key in items or (target_name and catalog_key(target_name) != original_key)
+        ):
             raise HTTPException(409, "That ingredient already exists. Use Combine to join the entries.")
-        save_ingredient_edit(db, key, name, body.zone)
+        if "quantity_type" in body.model_fields_set:
+            qty_type = normalize_quantity_type(body.quantity_type)
+        else:
+            qty_type = original.get("quantity_type", "") if original else ""
+        save_ingredient_edit(db, key, name, body.zone, quantity_type=qty_type)
         if original and original_key != key:
             save_ingredient_edit(db, original_key, original["name"], None, key)
-    return {"key": key, "name": name, "zone": body.zone}
+    return {"key": key, "name": name, "zone": body.zone, "quantity_type": qty_type}
 
 
 @router.post("")
@@ -92,6 +139,7 @@ def combine_public_ingredients(key: str, body: IngredientCombine, _admin=AdminDe
         items = _inventory(db, PublicIngredients(db))
         source = _require(items, key)
         target = _require(items, body.target_key)
-        save_ingredient_edit(db, target["key"], target["name"], target["zone"])
+        qty_type = target.get("quantity_type") or source.get("quantity_type") or ""
+        save_ingredient_edit(db, target["key"], target["name"], target["zone"], quantity_type=qty_type)
         save_ingredient_edit(db, key, source["name"], None, target["key"])
     return {"ok": True}

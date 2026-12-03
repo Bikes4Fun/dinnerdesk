@@ -18,8 +18,13 @@ def _replacement(edits, key: str) -> str | None:
     edit = edits.get(key)
     if not edit or edit["target_key"] is None:
         return None
+    seen = {key}
     while edit["target_key"] is not None:
-        edit = edits[edit["target_key"]]
+        next_key = edit["target_key"]
+        if next_key in seen or next_key not in edits:
+            return None
+        seen.add(next_key)
+        edit = edits[next_key]
     return edit["name"]
 
 
@@ -40,10 +45,15 @@ class PublicIngredients:
         items = {}
         for name, zone in pantry_catalog():
             key = catalog_key(name)
-            items[key] = {"key": key, "name": name, "zone": zone}
+            items[key] = {"key": key, "name": name, "zone": zone, "quantity_type": ""}
         for key, edit in self.edits.items():
             if edit["zone"] is not None:
-                items[key] = {field: edit[field] for field in ("key", "name", "zone")}
+                items[key] = {
+                    "key": edit["key"],
+                    "name": edit["name"],
+                    "zone": edit["zone"],
+                    "quantity_type": edit.get("quantity_type") or "",
+                }
             else:
                 items.pop(key, None)
         return items
@@ -66,14 +76,22 @@ class PublicIngredients:
         for name in recipe_names:
             key = catalog_key(name)
             if key and key not in self.edits and key not in items:
-                items[key] = {"key": key, "name": name, "zone": zone_for(name)}
+                items[key] = {"key": key, "name": name, "zone": zone_for(name), "quantity_type": ""}
         return items
 
 
-def save_ingredient_edit(db, key: str, name: str, zone: str | None, target: str | None = None) -> None:
+def save_ingredient_edit(
+    db,
+    key: str,
+    name: str,
+    zone: str | None,
+    target: str | None = None,
+    quantity_type: str = "",
+) -> None:
     db.execute(
-        """INSERT INTO public_ingredient_edits (key, name, zone, target_key)
-           VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE
-           SET name = excluded.name, zone = excluded.zone, target_key = excluded.target_key""",
-        (key, name, zone, target),
+        """INSERT INTO public_ingredient_edits (key, name, zone, target_key, quantity_type)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE
+           SET name = excluded.name, zone = excluded.zone, target_key = excluded.target_key,
+               quantity_type = excluded.quantity_type""",
+        (key, name, zone, target, quantity_type),
     )

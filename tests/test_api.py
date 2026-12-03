@@ -2993,6 +2993,70 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         assert client.post(url, json=item).status_code == 403
 
 
+def test_admin_ingredients_show_recipes_and_editable_quantity_type(tmp_path):
+    from app.db.database import connect
+
+    url = "/api/admin/ingredients"
+    with _client(tmp_path) as client:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, note, sort) "
+                "VALUES (2, 1, '1', '', '', 0)"
+            )
+            db.commit()
+        assert client.patch("/api/recipes/1", json={"ingredients": [
+            {"name": "salmon fillets", "quantity": "12 oz"},
+            {"name": "garlic", "quantity": "3 cloves"},
+            {"name": "garlic", "quantity": "1 clove"},
+        ]}).status_code == 200
+
+        items = {item["name"]: item for item in client.get(url).json()["items"]}
+        salmon = items["salmon fillets"]
+        assert salmon["recipes"] == [{"id": 1, "name": "Soup", "quantity": "12 oz"}]
+        assert salmon["suggested_quantity_type"] == "oz"
+        assert salmon["quantity_type"] == ""
+        assert items["garlic"]["recipes"] == [{"id": 1, "name": "Soup", "quantity": "4 cloves"}]
+        assert items["garlic"]["suggested_quantity_type"] == "clove"
+        # Household recipe #2 ("Secret stew") must never leak into the public catalog list.
+        assert items["yellow onion"]["recipes"] == []
+
+        saved = client.put(url, params={"key": salmon["key"]}, json={
+            "name": "salmon filets",
+            "zone": "fridge",
+            "quantity_type": "# of items",
+        })
+        assert saved.status_code == 200
+        assert saved.json()["quantity_type"] == "count"
+
+        # Editing name/zone without quantity_type keeps the saved quantity_type.
+        renamed = client.put(url, params={"key": saved.json()["key"]}, json={
+            "name": "salmon fillets",
+            "zone": "fridge",
+        })
+        assert renamed.status_code == 200
+        assert renamed.json()["quantity_type"] == "count"
+
+        # Combining moves recipe links onto the target ingredient.
+        created = client.post(url, json={"name": "wild salmon", "zone": "fridge"}).json()
+        assert client.post(f"{url}/combine", params={"key": renamed.json()["key"]},
+                           json={"target_key": created["key"]}).status_code == 200
+
+        after = {item["name"]: item for item in client.get(url).json()["items"]}
+        assert "salmon fillets" not in after
+        wild = after["wild salmon"]
+        assert wild["quantity_type"] == "count"
+        assert wild["suggested_quantity_type"] == "oz"
+        assert wild["recipes"] == [{"id": 1, "name": "Soup", "quantity": "12 oz"}]
+
+        # Clearing quantity_type falls back to the suggestion.
+        cleared = client.put(url, params={"key": wild["key"]}, json={
+            "name": "wild salmon",
+            "zone": "fridge",
+            "quantity_type": "",
+        })
+        assert cleared.status_code == 200 and cleared.json()["quantity_type"] == ""
+
+
 def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):
     from app.deps import optional_admin
 

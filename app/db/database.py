@@ -256,6 +256,7 @@ def init_db(conn) -> None:
     _add_column(conn, "grocery_lines", "store", "TEXT NOT NULL DEFAULT ''")
     _add_column(conn, "ingredients", "package_size", "TEXT NOT NULL DEFAULT ''")
     _add_column(conn, "ingredients", "package_unit", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "public_ingredient_edits", "quantity_type", "TEXT NOT NULL DEFAULT ''")
     _add_column(conn, "recipes", "dev_notes", "TEXT NOT NULL DEFAULT ''")
     _add_column(conn, "users", "failed_attempts", "INTEGER NOT NULL DEFAULT 0")
     _add_column(conn, "users", "locked_until", "TEXT")
