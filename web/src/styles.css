@@ -2184,7 +2184,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 .recipe-tile-name.is-soon { color: var(--muted); font-weight: 400; font-size: 0.75rem; min-height: 0; }
 .recipe-tile-meta { display: flex; flex-direction: column; gap: 2px; }
-.recipe-tile-meta-status { min-height: 1.1rem; }
 .recipe-tile-meta-line { margin: 0; font-size: 0.75rem; color: var(--muted); min-height: 1.1rem; }
 .recipe-tile-body { min-width: 0; flex: 1; }
 .recipe-tile-overlay {
