@@ -424,7 +424,7 @@ struct RecipeTile<Overlay: View>: View {
   }
 
   var body: some View {
-    let tile = Group {
+    let content = Group {
       if meta.placement == .beside {
         HStack(alignment: .top, spacing: 12) {
           photo
@@ -438,9 +438,12 @@ struct RecipeTile<Overlay: View>: View {
       }
     }
     .contentShape(Rectangle())
-    .onTapGesture {
-      guard openEnabled else { return }
-      onOpen?()
+    let tile = Group {
+      if let onOpen {
+        content.onTapGesture { if openEnabled { onOpen() } }
+      } else {
+        content
+      }
     }
     if menuItems.isEmpty {
       tile

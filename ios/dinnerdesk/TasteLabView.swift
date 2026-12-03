@@ -1112,33 +1112,19 @@ private struct SwipeCard: View {
   var drag: CGFloat = 0
 
   var body: some View {
-    // Same pieces as the plan cards: the shared square photo, then the name and time.
-    VStack(alignment: .leading, spacing: 8) {
-      RecipePhoto(path: recipe.photo, fill: true)
-        .overlay(alignment: .topLeading) {
-          SaveForLater(recipeID: recipe.recipeId, name: recipe.name, small: true).padding(8)
-        }
-        .overlay(alignment: .topTrailing) {
-          if let id = recipe.recipeId, recipe.photo != nil {
-            PhotoReportButton(recipeID: id, name: recipe.name).padding(8)
-          }
-        }
-        .overlay {
-          ZStack {
-            stamp("LIKE", color: Theme.ok).opacity(Double(min(1, max(0, drag / 90))))
-              .rotationEffect(.degrees(-12))
-            stamp("PASS", color: Theme.danger).opacity(Double(min(1, max(0, -drag / 90))))
-              .rotationEffect(.degrees(12))
-          }
-          .allowsHitTesting(false)
-        }
-      Text(recipe.name)
-        .font(Theme.mealName)
-        .foregroundStyle(Theme.ink)
-        .lineLimit(2, reservesSpace: true)
-        .multilineTextAlignment(.leading)
-      if let mins = recipe.mins {
-        Text("\(mins) min").font(Theme.recipeCardServing).foregroundStyle(Theme.muted)
+    RecipeTile(name: recipe.name, photoPath: recipe.photo, minutes: recipe.mins) {
+      ZStack {
+        stamp("LIKE", color: Theme.ok).opacity(Double(min(1, max(0, drag / 90))))
+          .rotationEffect(.degrees(-12))
+        stamp("PASS", color: Theme.danger).opacity(Double(min(1, max(0, -drag / 90))))
+          .rotationEffect(.degrees(12))
+      }
+      .allowsHitTesting(false)
+      SaveForLater(recipeID: recipe.recipeId, name: recipe.name, small: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(8)
+      if let id = recipe.recipeId, recipe.photo != nil {
+        PhotoReportButton(recipeID: id, name: recipe.name)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(8)
       }
     }
     .padding(10)
@@ -1223,14 +1209,7 @@ private struct SwapSheet: View {
             let on = lab.swapPick == r.id
             Button { lab.swapPick = r.id } label: {
               HStack(spacing: 12) {
-                RecipePhoto(path: r.photo)
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(r.name).font(Theme.rowTitle).foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.leading)
-                  if let mins = r.mins {
-                    Text("\(mins) min").font(Theme.subtitle).foregroundStyle(Theme.muted)
-                  }
-                }
+                RecipeTile(name: r.name, photoPath: r.photo, minutes: r.mins, meta: RecipeTileMeta(placement: .beside))
                 Spacer(minLength: 0)
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                   .font(.title3)
