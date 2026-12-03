@@ -2097,7 +2097,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .step-remove { min-height: 44px; padding: 0 8px; color: var(--heart); }
 .template-coming-soon, .add-menu button:disabled { opacity: 0.55; cursor: default; }
 
-.recipe-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: .75rem; margin-top: 4px; }
+.recipe-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: .75rem; margin-top: 4px; min-height: 1.1rem; }
 .kitchen-tested { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: inherit; font-weight: 600; }
 .kitchen-tested svg, .kitchen-tested-chip svg, .card-review svg { flex-shrink: 0; vertical-align: middle; }
 /* A child of .screen, which is a flex column, so without align-self the pill stretched the
@@ -2184,7 +2184,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 .recipe-tile-name.is-soon { color: var(--muted); font-weight: 400; font-size: 0.75rem; min-height: 0; }
 .recipe-tile-meta { display: flex; flex-direction: column; gap: 2px; }
-.recipe-tile-meta-status { min-height: 1.1rem; }
 .recipe-tile-meta-line { margin: 0; font-size: 0.75rem; color: var(--muted); min-height: 1.1rem; }
 .recipe-tile-body { min-width: 0; flex: 1; }
 .recipe-tile-overlay {

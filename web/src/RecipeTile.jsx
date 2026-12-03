@@ -266,38 +266,24 @@ export function RecipeTile({
     cooking_minutes: showCookTime ? minutes : null,
     reviewed: showKitchenTested && reviewed,
   };
-  const statusVisible =
-    (showCookTime && minutes > 0) || (showKitchenTested && reviewed);
 
   const meta = (
     <div className="recipe-tile-meta">
       {(showCookTime || showKitchenTested) && (
-        <div
-          className="recipe-tile-meta-status"
-          style={{ opacity: statusVisible ? 1 : 0 }}
-          aria-hidden={!statusVisible}
-        >
-          <RecipeStatusLine recipe={statusRecipe} />
-        </div>
+        <RecipeStatusLine recipe={statusRecipe} />
       )}
       {showServings && (
-        <p className="recipe-tile-meta-line" style={{ opacity: servings != null ? 1 : 0 }}>
-          {servings != null ? `${servings} servings` : "0 servings"}
+        <p className="recipe-tile-meta-line">
+          {servings != null ? `${servings} servings` : null}
         </p>
       )}
       {showYourSelection && (
-        <p className="recipe-tile-meta-line" style={{ opacity: yourSelection ? 1 : 0 }} aria-hidden={!yourSelection}>
-          Your selection
+        <p className="recipe-tile-meta-line">
+          {yourSelection ? "Your selection" : null}
         </p>
       )}
       {showSchedule && (
-        <p
-          className="recipe-tile-meta-line"
-          style={{ opacity: scheduleLabel ? 1 : 0 }}
-          aria-hidden={!scheduleLabel}
-        >
-          {scheduleLabel || "Schedule"}
-        </p>
+        <p className="recipe-tile-meta-line">{scheduleLabel || null}</p>
       )}
     </div>
   );
