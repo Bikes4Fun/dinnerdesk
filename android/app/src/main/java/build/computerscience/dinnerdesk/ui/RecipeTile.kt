@@ -247,31 +247,28 @@ fun RecipeTileTagBadge(label: String, corner: RecipeTileCorner = RecipeTileCorne
 
 @Composable
 private fun RecipeTileMetaBlock(minutes: Int?, reviewed: Boolean, meta: RecipeTileMeta) {
-    val statusVisible =
-        (meta.showCookTime && (minutes ?: 0) > 0) || (meta.showKitchenTested && reviewed)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (meta.showCookTime || meta.showKitchenTested) {
-            // * Reserved height so missing time / kitchen-tested does not shift tiles in a row.
-            Box(Modifier.heightIn(min = 16.dp).alpha(if (statusVisible) 1f else 0f)) {
-                RecipeStatusLine(
-                    if (meta.showCookTime) minutes else null,
-                    meta.showKitchenTested && reviewed,
-                )
-            }
+            RecipeStatusLine(
+                if (meta.showCookTime) minutes else null,
+                meta.showKitchenTested && reviewed,
+            )
         }
         if (meta.showServings) {
-            Box(Modifier.heightIn(min = 16.dp).alpha(if (meta.servings != null) 1f else 0f)) {
-                RecipeCardServings(meta.servings ?: 0)
+            Box(Modifier.heightIn(min = 16.dp).fillMaxWidth()) {
+                meta.servings?.let { RecipeCardServings(it) }
             }
         }
         if (meta.showYourSelection) {
-            Box(Modifier.heightIn(min = 16.dp).alpha(if (meta.yourSelection) 1f else 0f)) {
-                Text(Copy.text("ui.your.selection"), style = Theme.subtitle, color = Theme.muted)
+            Box(Modifier.heightIn(min = 16.dp).fillMaxWidth()) {
+                if (meta.yourSelection) {
+                    Text(Copy.text("ui.your.selection"), style = Theme.subtitle, color = Theme.muted)
+                }
             }
         }
         if (meta.showSchedule) {
-            Box(Modifier.heightIn(min = 16.dp).alpha(if (meta.scheduleLabel != null) 1f else 0f)) {
-                Text(meta.scheduleLabel ?: "Schedule", style = Theme.subtitle, color = Theme.muted)
+            Box(Modifier.heightIn(min = 16.dp).fillMaxWidth()) {
+                meta.scheduleLabel?.let { Text(it, style = Theme.subtitle, color = Theme.muted) }
             }
         }
     }
@@ -332,7 +329,7 @@ fun RecipeTile(
     val rootMod = Modifier
         .fillMaxWidth()
         .then(
-            if (menuItems.isNotEmpty() || canOpen) {
+            if (menuItems.isNotEmpty() || (canOpen && onOpen != null)) {
                 Modifier.combinedClickable(
                     onClick = { if (canOpen) onOpen?.invoke() },
                     onLongClick = { if (menuItems.isNotEmpty()) menu = true },
