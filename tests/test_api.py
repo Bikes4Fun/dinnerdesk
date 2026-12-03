@@ -2966,11 +2966,21 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         assert update.status_code == 200
         target = update.json()
         source = inventory["garden herb blend"]
+        extra = client.post(url, json={"name": "chopped herb blend", "zone": "produce",
+                                      "quantity_type": "tsp"}).json()
+        assert client.post(f"{url}/combine", params={"key": source["key"]}, json={
+            "target_key": target["key"], "source_keys": [extra["key"], "missing"],
+        }).status_code == 404
+        assert {"garden herb blend", "chopped herb blend"} <= {
+            entry["name"] for entry in client.get(url).json()["items"]
+        }
         assert client.post(f"{url}/combine", params={"key": source["key"]},
-                           json={"target_key": target["key"]}).status_code == 200
-        for old in ("garden herb blend", "fresh herb blend"):
+                           json={"target_key": target["key"], "source_keys": [extra["key"]]}).status_code == 200
+        for old in ("garden herb blend", "fresh herb blend", "chopped herb blend"):
             search = client.get("/api/grocery-items", params={"q": old}).json()
             assert search["items"][0]["name"] == target["name"]
+        saved_target = next(entry for entry in client.get(url).json()["items"] if entry["key"] == target["key"])
+        assert saved_target["quantity_type"] == "tsp"
         pantry = client.get("/api/pantry/catalog").json()["items"]
         choice = next(item for item in pantry if item["name"] == target["name"])
         assert choice["zone"] == "fridge" and choice["catalog"]
@@ -2991,6 +3001,139 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         client.app.dependency_overrides.pop(require_admin)
         assert client.get(url).status_code == 403
         assert client.post(url, json=item).status_code == 403
+
+
+def test_catalog_measurement_mismatches_follow_recipe_and_ingredient_edits(tmp_path, monkeypatch):
+    from app.db.database import connect
+    from app.domain import ingredient_review
+
+    monkeypatch.setattr(ingredient_review, "flagged_recipes_path", lambda _: tmp_path / "flagged.json")
+
+    with _client(tmp_path) as client:
+        ingredients_url = "/api/admin/ingredients"
+        flags_url = "/api/dev/ingredient-review/flagged"
+
+        def flags():
+            response = client.get(flags_url, params={"check_measurements": True})
+            assert response.status_code == 200
+            return next((group["recipes"] for group in response.json()["reasons"]
+                         if group["reason"] == "Ingredient measurement mismatch"), [])
+
+        def save_recipe(quantities):
+            response = client.patch("/api/recipes/1", json={"ingredients": [
+                {"name": "cilantro", "quantity": quantity} for quantity in quantities
+            ]})
+            assert response.status_code == 200
+
+        save_recipe(["1 teaspoon", "1/2 cup", "1", "", "2 bunches", "1 teaspoon"])
+        assert flags() == []
+        item = next(item for item in client.get(ingredients_url).json()["items"]
+                    if item["name"] == "cilantro")
+        assert client.put(ingredients_url, params={"key": item["key"]}, json={
+            "name": "fresh cilantro", "zone": "produce", "quantity_type": "bunches",
+        }).status_code == 200
+
+        assert all(group["reason"] != "Ingredient measurement mismatch"
+                   for group in client.get(flags_url).json()["reasons"])
+        issues = flags()
+        assert [issue["raw"] for issue in issues] == ["1 teaspoon", "1/2 cup", "1", ""]
+        assert all(issue["recipe_id"] == 1 and issue["ingredient_name"] == "fresh cilantro"
+                   for issue in issues)
+        assert issues[-1]["note"] == "fresh cilantro uses no measurement. The catalog unit is bunch."
+
+        save_recipe(["1 bunch", "2 bunches"])
+        assert flags() == []
+        with connect() as db:
+            db.execute("UPDATE recipe_ingredients SET quantity = ? WHERE recipe_id = 1 AND sort = 0",
+                       ("1 bunch + 1 tsp",))
+            db.commit()
+        assert [issue["raw"] for issue in flags()] == ["1 bunch + 1 tsp"]
+
+
+def test_catalog_shows_possible_duplicate_ingredients(tmp_path):
+    url = "/api/admin/ingredients"
+    with _client(tmp_path) as client:
+        names = ["chopped fresh parsley", "chopped parsley for garnish", "parsley flakes"]
+        assert client.patch("/api/recipes/1", json={"ingredients": [
+            {"name": name, "quantity": "1 tsp"} for name in names
+        ]}).status_code == 200
+        items = {item["name"]: item for item in client.get(url).json()["items"]}
+        assert all(items[name]["duplicate_group"] == "parsley" for name in names[:2])
+        assert items["parsley flakes"]["duplicate_group"] != "parsley"
+
+        assert client.post(f"{url}/combine", params={"key": items[names[1]]["key"]},
+                           json={"target_key": items[names[0]]["key"]}).status_code == 200
+        groups = {item["name"]: item["duplicate_group"] for item in client.get(url).json()["items"]}
+        assert names[1] not in groups
+        assert list(groups.values()).count("parsley") < sum(
+            item["duplicate_group"] == "parsley" for item in items.values()
+        )
+
+
+def test_admin_ingredients_show_recipes_and_editable_quantity_type(tmp_path):
+    from app.db.database import connect
+
+    url = "/api/admin/ingredients"
+    with _client(tmp_path) as client:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, note, sort) "
+                "VALUES (2, 1, '1', '', '', 0)"
+            )
+            db.commit()
+        assert client.patch("/api/recipes/1", json={"ingredients": [
+            {"name": "salmon fillets", "quantity": "12 oz"},
+            {"name": "garlic", "quantity": "3 cloves"},
+            {"name": "garlic", "quantity": "1 clove"},
+        ]}).status_code == 200
+
+        payload = client.get(url).json()
+        assert any(opt["value"] == "count" and opt["label"] == "# of items" for opt in payload["quantity_types"])
+        items = {item["name"]: item for item in payload["items"]}
+        salmon = items["salmon fillets"]
+        assert salmon["recipes"] == [{"id": 1, "name": "Soup", "quantity": "12 oz"}]
+        assert salmon["suggested_quantity_type"] == "oz"
+        assert salmon["quantity_type"] == ""
+        assert items["garlic"]["recipes"] == [{"id": 1, "name": "Soup", "quantity": "4 cloves"}]
+        assert items["garlic"]["suggested_quantity_type"] == "clove"
+        # Household recipe #2 ("Secret stew") must never leak into the public catalog list.
+        assert items["yellow onion"]["recipes"] == []
+
+        saved = client.put(url, params={"key": salmon["key"]}, json={
+            "name": "salmon filets",
+            "zone": "fridge",
+            "quantity_type": "# of items",
+        })
+        assert saved.status_code == 200
+        assert saved.json()["quantity_type"] == "count"
+
+        # Editing name/zone without quantity_type keeps the saved quantity_type.
+        renamed = client.put(url, params={"key": saved.json()["key"]}, json={
+            "name": "salmon fillets",
+            "zone": "fridge",
+        })
+        assert renamed.status_code == 200
+        assert renamed.json()["quantity_type"] == "count"
+
+        # Combining moves recipe links onto the target ingredient.
+        created = client.post(url, json={"name": "wild salmon", "zone": "fridge"}).json()
+        assert client.post(f"{url}/combine", params={"key": renamed.json()["key"]},
+                           json={"target_key": created["key"]}).status_code == 200
+
+        after = {item["name"]: item for item in client.get(url).json()["items"]}
+        assert "salmon fillets" not in after
+        wild = after["wild salmon"]
+        assert wild["quantity_type"] == "count"
+        assert wild["suggested_quantity_type"] == "oz"
+        assert wild["recipes"] == [{"id": 1, "name": "Soup", "quantity": "12 oz"}]
+
+        # Clearing quantity_type falls back to the suggestion.
+        cleared = client.put(url, params={"key": wild["key"]}, json={
+            "name": "wild salmon",
+            "zone": "fridge",
+            "quantity_type": "",
+        })
+        assert cleared.status_code == 200 and cleared.json()["quantity_type"] == ""
 
 
 def test_admin_can_mark_catalog_recipe_coming_soon_and_change_visibility(tmp_path):

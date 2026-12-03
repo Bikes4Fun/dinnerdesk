@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS public_ingredient_edits (
   name TEXT NOT NULL,
   zone TEXT,
   target_key TEXT REFERENCES public_ingredient_edits(key),
+  quantity_type TEXT NOT NULL DEFAULT '',
   CHECK (zone IS NULL OR target_key IS NULL)
 );
 

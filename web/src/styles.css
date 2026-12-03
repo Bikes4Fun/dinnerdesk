@@ -2364,3 +2364,85 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 /* Short link pairs (first open, sign in) stay on one line each. */
 .auth-pad .text-link { white-space: nowrap; }
 .auth-pad .adaptive-actions .text-link { white-space: normal; }
+
+/* Ingredients admin catalog: quantity type selector + linked recipes. */
+.catalog-card { margin-bottom: 0.75rem; }
+.catalog-card h2 { margin: 0 0 0.2rem; font-size: 1.15rem; }
+.catalog-zone { margin: 0 0 0.7rem; font-size: 0.9rem; }
+.catalog-qty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.catalog-qty-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.catalog-qty-select {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+.catalog-qty-badge {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.catalog-qty-reset { font-size: 0.85rem; }
+.catalog-qty-suggestion { margin: 0.25rem 0 0.75rem; font-size: 0.88rem; }
+.catalog-custom-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.catalog-custom-qty .field {
+  flex: 1 1 180px;
+  margin-bottom: 0;
+  padding: 0.5rem 0.75rem;
+}
+.catalog-recipes {
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.catalog-recipes-in-form { margin-top: 0.5rem; }
+.catalog-recipes-heading {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.catalog-recipes-empty { margin: 0 0 0.75rem; font-size: 0.88rem; }
+.catalog-recipe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.catalog-recipe-list li { font-size: 0.92rem; }
+.catalog-recipe-list a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.catalog-recipe-list a:hover { text-decoration: underline; }
+.catalog-recipes-toggle { margin-top: 0.35rem; font-size: 0.86rem; }
