@@ -333,7 +333,7 @@ struct RecipeTileMetaBlock: View {
             RecipeCardServings(servings: servings)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame( maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showYourSelection {
         Group {
@@ -343,7 +343,7 @@ struct RecipeTileMetaBlock: View {
               .foregroundStyle(Theme.muted)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showSchedule {
         Group {
@@ -353,7 +353,7 @@ struct RecipeTileMetaBlock: View {
               .foregroundStyle(Theme.muted)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

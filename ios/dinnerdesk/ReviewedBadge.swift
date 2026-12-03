@@ -68,7 +68,7 @@ struct RecipeStatusLine: View {
       row(stacked: false)
       row(stacked: true)
     }
-    .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
   }
 
   private var hasTime: Bool { if let minutes, minutes > 0 { return true }; return false }
