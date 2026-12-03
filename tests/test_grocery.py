@@ -1,4 +1,11 @@
-from app.domain.grocery import coerce_qty_name, grocery_item_name, grocery_names, merge_grocery
+from app.domain.grocery import (
+    IngredientQuantities,
+    IngredientQuantityTypes,
+    coerce_qty_name,
+    grocery_item_name,
+    grocery_names,
+    merge_grocery,
+)
 from app.domain.ingredients import aisle_for, zone_for
 
 
@@ -360,3 +367,23 @@ def test_pantry_item_matches_a_recipe_name_with_a_prep_note():
 def test_catalog_name_keeps_its_own_identity():
     # "black pepper" is in the catalog, so nothing shortens it to "pepper".
     assert grocery_item_name("black pepper", {}, {}) == "black pepper"
+
+
+def test_quantity_type_extraction_and_suggestion():
+    assert issubclass(IngredientQuantityTypes, IngredientQuantities)
+    assert IngredientQuantityTypes.measure_type("12 oz") == "oz"
+    assert IngredientQuantityTypes.measure_type("4 (4 oz) fillets") == "count"
+    assert IngredientQuantityTypes.measure_type("2") == "count"
+    assert IngredientQuantityTypes.measure_type("1 (14.5 oz) can") == "can"
+    assert IngredientQuantityTypes.measure_type("8 fl. oz.") == "fl oz"
+    assert IngredientQuantityTypes.measure_type("to taste") == ""
+
+    assert IngredientQuantityTypes.normalize("Ounces") == "oz"
+    assert IngredientQuantityTypes.normalize("# of items") == "count"
+    assert IngredientQuantityTypes.normalize("cans") == "can"
+    assert IngredientQuantityTypes.normalize("  Loaf ") == "loaf"
+
+    assert IngredientQuantityTypes.suggest("salmon fillets", "fridge", ["12 oz", "16 oz", "2 fillets"]) == "oz"
+    assert IngredientQuantityTypes.suggest("salmon fillets", "fridge", ["2 fillets", "4 (4 oz) fillets"]) == "count"
+    assert IngredientQuantityTypes.suggest("canned black beans", "dry", []) == "can"
+    assert IngredientQuantityTypes.suggest("ground cumin", "spices", ["to taste"]) == "tsp"

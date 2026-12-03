@@ -53,6 +53,40 @@ _UNIT_ALIASES = {
     "pints": "pint",
 }
 
+_PLURAL = {
+    "cup": "cups",
+    "clove": "cloves",
+    "bunch": "bunches",
+    "can": "cans",
+    "pint": "pints",
+}
+
+# Amounts are digits/fractions only (no whitespace class inside the quantifier), so a long
+# run of tabs can't make the engine backtrack across overlapping \s classes (#CodeQL ReDoS).
+_PACK_UNIT_RE = re.compile(
+    r"^\(\s*"
+    r"[\d./]+(?:\s+[\d./]+)*\s*"
+    r"(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)\s*"
+    r"(?:packages?|pkgs?|pkg|cans?|jars?|bags?|boxes?)?$",
+    re.I,
+)
+_NUMBER = r"(?:\d+\s+\d+\s*/\s*\d+|\d+\s*/\s*\d+|\d+(?:\.\d+)?)"
+# "2", "1 1/2", "about 3", and ranges: "5 to 8", "2-3", "1 or 2".
+_AMOUNT_RE = re.compile(
+    rf"^(?:about\s+)?{_NUMBER}(?:\s*(?:-|–|to|or)\s*{_NUMBER}(?!\s*%))?",
+    re.I,
+)
+_PAREN_WT_RE = re.compile(
+    r"^\(\s*[\d\s./]+\s*(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)",
+    re.I,
+)
+_UNIT_RE = re.compile(
+    r"^(?:fluid\s+ounces?|fl(?:uid)?\s+oz|tablespoons?|teaspoons?|pounds?|ounces?|"
+    r"cups?|tbsp|tsp|lbs?|oz|cloves?|heads?|pints?|bunches?|bunch|cans?|"
+    r"packages?|pkgs?|pkg|slices?|pinch(?:es)?|dash(?:es)?)\b",
+    re.I,
+)
+
 
 # Words a recipe uses to say how an ingredient arrives, as opposed to which one to buy.
 # A note made only of these is dropped: "cilantro, chopped" is cilantro. Anything else is
@@ -154,132 +188,6 @@ def _collapse_ws(text: str) -> str:
     return " ".join((text or "").split())
 
 
-def _norm_unit(unit: str) -> str:
-    u = _collapse_ws(unit).lower().rstrip(".")
-    return _UNIT_ALIASES.get(u, u)
-
-
-def normalize_vulgar(text: str) -> str:
-    s = text or ""
-    for glyph, frac in _VULGAR.items():
-        s = s.replace(glyph, f" {frac} ")
-    return _collapse_ws(s)
-
-
-# Amounts are digits/fractions only (no whitespace class inside the quantifier), so a long
-# run of tabs can't make the engine backtrack across overlapping \s classes (#CodeQL ReDoS).
-_PACK_UNIT_RE = re.compile(
-    r"^\(\s*"
-    r"[\d./]+(?:\s+[\d./]+)*\s*"
-    r"(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)\s*"
-    r"(?:packages?|pkgs?|pkg|cans?|jars?|bags?|boxes?)?$",
-    re.I,
-)
-
-
-def _clean_unit(unit: str) -> str | None:
-    u = _collapse_ws(unit)
-    # Drop a trailing "of …" without a regex on the whole string.
-    of_at = re.search(r"\sof\s", u, flags=re.I)
-    if of_at:
-        u = u[: of_at.start()].rstrip()
-    if not u:
-        return ""
-    if len(u) > 64:
-        return None
-    if re.search(r"\d", u):
-        if not _PACK_UNIT_RE.match(u):
-            return None
-        packed = u.lower()
-        packed = re.sub(r"\bpackages?\b", "pkg", packed)
-        packed = re.sub(r"\bpkgs?\b", "pkg", packed)
-        return packed
-    return _norm_unit(u)
-
-
-def parse_qty(text: str) -> tuple[Fraction, str] | None:
-    s = normalize_vulgar(text)
-    if not s:
-        return None
-    s = re.sub(r"^(?:about|approx(?:imately)?)\s+", "", s, flags=re.I)
-    m = re.fullmatch(
-        r"(\d+)\s+(\d+)\s*/\s*(\d+)(?:\s+(.+))?",
-        s,
-    )
-    if m:
-        unit = _clean_unit(m.group(4) or "")
-        if unit is None:
-            return None
-        amt = Fraction(int(m.group(1))) + Fraction(int(m.group(2)), int(m.group(3)))
-        return amt, unit
-    m = re.fullmatch(r"(\d+)\s*/\s*(\d+)(?:\s+(.+))?", s)
-    if m:
-        unit = _clean_unit(m.group(3) or "")
-        if unit is None:
-            return None
-        return Fraction(int(m.group(1)), int(m.group(2))), unit
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)(?:\s+(.+))?", s)
-    if not m:
-        return None
-    unit = _clean_unit(m.group(2) or "")
-    if unit is None:
-        return None
-    return Fraction(m.group(1)), unit
-
-
-_NUMBER = r"(?:\d+\s+\d+\s*/\s*\d+|\d+\s*/\s*\d+|\d+(?:\.\d+)?)"
-# "2", "1 1/2", "about 3", and ranges: "5 to 8", "2-3", "1 or 2".
-_AMOUNT_RE = re.compile(
-    rf"^(?:about\s+)?{_NUMBER}(?:\s*(?:-|–|to|or)\s*{_NUMBER}(?!\s*%))?",
-    re.I,
-)
-_PAREN_WT_RE = re.compile(
-    r"^\(\s*[\d\s./]+\s*(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)",
-    re.I,
-)
-_UNIT_RE = re.compile(
-    r"^(?:fluid\s+ounces?|fl(?:uid)?\s+oz|tablespoons?|teaspoons?|pounds?|ounces?|"
-    r"cups?|tbsp|tsp|lbs?|oz|cloves?|heads?|pints?|bunches?|bunch|cans?|"
-    r"packages?|pkgs?|pkg|slices?|pinch(?:es)?|dash(?:es)?)\b",
-    re.I,
-)
-
-
-def split_ingredient_line(line: str) -> tuple[str, str]:
-    """Pull a leading amount/unit off a recipe line. Keep '2% milk' intact."""
-    s = normalize_vulgar(re.sub(r"\s+", " ", (line or "").strip()))
-    if not s:
-        return "", ""
-    if re.match(r"^\d+\s*%", s):
-        return "", s
-    rest = s
-    qty_parts: list[str] = []
-    m = _AMOUNT_RE.match(rest)
-    if m:
-        qty_parts.append(m.group(0).strip())
-        rest = rest[m.end() :].lstrip()
-    m = _PAREN_WT_RE.match(rest)
-    if m:
-        qty_parts.append(m.group(0).strip())
-        rest = rest[m.end() :].lstrip()
-    m = _UNIT_RE.match(rest)
-    if m:
-        qty_parts.append(m.group(0).strip())
-        rest = rest[m.end() :].lstrip()
-    m = _PAREN_WT_RE.match(rest)
-    if m:
-        qty_parts.append(m.group(0).strip())
-        rest = rest[m.end() :].lstrip()
-    if not qty_parts:
-        m = _UNIT_RE.match(rest)
-        if m and rest[m.end() :].strip():
-            return m.group(0).strip(), rest[m.end() :].lstrip()
-        return "", s
-    if not rest:
-        return " ".join(qty_parts), ""
-    return " ".join(qty_parts), rest
-
-
 def _without_repeat(name: str) -> str:
     """Drop a tail that just repeats the food, in either number.
 
@@ -295,85 +203,182 @@ def _without_repeat(name: str) -> str:
     return name
 
 
-def coerce_qty_name(quantity: str, name: str) -> tuple[str, str]:
-    """Fix lines saved as quantity '1' + name 'cup yogurt' (or unit-only names)."""
-    qty = re.sub(r"\s+", " ", (quantity or "").strip())
-    nam = re.sub(r"\s+", " ", (name or "").strip())
-    line = f"{qty} {nam}".strip()
-    if not line:
-        return "", ""
-    parsed_qty, parsed_name = split_ingredient_line(line)
-    if parsed_name:
-        return parsed_qty, _without_repeat(parsed_name)
-    if nam:
-        return qty, nam
-    return parsed_qty, parsed_name
+class IngredientQuantities:
+    """Parse, normalize, format, scale, and combine ingredient amounts and units."""
 
+    VULGAR = _VULGAR
+    UNIT_ALIASES = _UNIT_ALIASES
+    PLURAL = _PLURAL
+    PACK_UNIT_RE = _PACK_UNIT_RE
+    AMOUNT_RE = _AMOUNT_RE
+    PAREN_WT_RE = _PAREN_WT_RE
+    UNIT_RE = _UNIT_RE
 
-_PLURAL = {
-    "cup": "cups",
-    "clove": "cloves",
-    "bunch": "bunches",
-    "can": "cans",
-    "pint": "pints",
-}
+    @classmethod
+    def normalize_vulgar(cls, text: str) -> str:
+        s = text or ""
+        for glyph, frac in cls.VULGAR.items():
+            s = s.replace(glyph, f" {frac} ")
+        return _collapse_ws(s)
 
+    @classmethod
+    def norm_unit(cls, unit: str) -> str:
+        u = _collapse_ws(unit).lower().rstrip(".")
+        return cls.UNIT_ALIASES.get(u, u)
 
-def format_qty(amount: Fraction, unit: str) -> str:
-    if amount.denominator == 1:
-        num = str(amount.numerator)
-    elif amount.denominator in (2, 3, 4, 8):
-        whole = amount.numerator // amount.denominator
-        rest = amount - whole
-        if whole and rest:
-            num = f"{whole} {rest.numerator}/{rest.denominator}"
+    @classmethod
+    def clean_unit(cls, unit: str) -> str | None:
+        u = _collapse_ws(unit)
+        # Drop a trailing "of …" without a regex on the whole string.
+        of_at = re.search(r"\sof\s", u, flags=re.I)
+        if of_at:
+            u = u[: of_at.start()].rstrip()
+        if not u:
+            return ""
+        if len(u) > 64:
+            return None
+        if re.search(r"\d", u):
+            if not cls.PACK_UNIT_RE.match(u):
+                return None
+            packed = u.lower()
+            packed = re.sub(r"\bpackages?\b", "pkg", packed)
+            packed = re.sub(r"\bpkgs?\b", "pkg", packed)
+            return packed
+        return cls.norm_unit(u)
+
+    @classmethod
+    def parse_qty(cls, text: str) -> tuple[Fraction, str] | None:
+        s = cls.normalize_vulgar(text)
+        if not s:
+            return None
+        s = re.sub(r"^(?:about|approx(?:imately)?)\s+", "", s, flags=re.I)
+        m = re.fullmatch(r"(\d+)\s+(\d+)\s*/\s*(\d+)(?:\s+(.+))?", s)
+        if m:
+            unit = cls.clean_unit(m.group(4) or "")
+            if unit is None:
+                return None
+            amt = Fraction(int(m.group(1))) + Fraction(int(m.group(2)), int(m.group(3)))
+            return amt, unit
+        m = re.fullmatch(r"(\d+)\s*/\s*(\d+)(?:\s+(.+))?", s)
+        if m:
+            unit = cls.clean_unit(m.group(3) or "")
+            if unit is None:
+                return None
+            return Fraction(int(m.group(1)), int(m.group(2))), unit
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)(?:\s+(.+))?", s)
+        if not m:
+            return None
+        unit = cls.clean_unit(m.group(2) or "")
+        if unit is None:
+            return None
+        return Fraction(m.group(1)), unit
+
+    @classmethod
+    def split_line(cls, line: str) -> tuple[str, str]:
+        """Pull a leading amount/unit off a recipe line. Keep '2% milk' intact."""
+        s = cls.normalize_vulgar(re.sub(r"\s+", " ", (line or "").strip()))
+        if not s:
+            return "", ""
+        if re.match(r"^\d+\s*%", s):
+            return "", s
+        rest = s
+        qty_parts: list[str] = []
+        for pattern in (cls.AMOUNT_RE, cls.PAREN_WT_RE, cls.UNIT_RE, cls.PAREN_WT_RE):
+            m = pattern.match(rest)
+            if m:
+                qty_parts.append(m.group(0).strip())
+                rest = rest[m.end() :].lstrip()
+        if not qty_parts:
+            m = cls.UNIT_RE.match(rest)
+            if m and rest[m.end() :].strip():
+                return m.group(0).strip(), rest[m.end() :].lstrip()
+            return "", s
+        if not rest:
+            return " ".join(qty_parts), ""
+        return " ".join(qty_parts), rest
+
+    @classmethod
+    def coerce_qty_name(cls, quantity: str, name: str) -> tuple[str, str]:
+        """Fix lines saved as quantity '1' + name 'cup yogurt' (or unit-only names)."""
+        qty = re.sub(r"\s+", " ", (quantity or "").strip())
+        nam = re.sub(r"\s+", " ", (name or "").strip())
+        line = f"{qty} {nam}".strip()
+        if not line:
+            return "", ""
+        parsed_qty, parsed_name = cls.split_line(line)
+        if parsed_name:
+            return parsed_qty, _without_repeat(parsed_name)
+        if nam:
+            return qty, nam
+        return parsed_qty, parsed_name
+
+    @classmethod
+    def format_qty(cls, amount: Fraction, unit: str) -> str:
+        if amount.denominator == 1:
+            num = str(amount.numerator)
+        elif amount.denominator in (2, 3, 4, 8):
+            whole = amount.numerator // amount.denominator
+            rest = amount - whole
+            if whole and rest:
+                num = f"{whole} {rest.numerator}/{rest.denominator}"
+            else:
+                num = f"{amount.numerator}/{amount.denominator}"
         else:
-            num = f"{amount.numerator}/{amount.denominator}"
-    else:
-        num = f"{float(amount):g}"
-    shown = unit
-    if unit in _PLURAL and amount > 1:
-        shown = _PLURAL[unit]
-    return f"{num} {shown}".strip()
+            num = f"{float(amount):g}"
+        shown = unit
+        if unit in cls.PLURAL and amount > 1:
+            shown = cls.PLURAL[unit]
+        return f"{num} {shown}".strip()
 
-
-def scale_quantity(text: str, factor: Fraction) -> str:
-    qty = (text or "").strip()
-    if not qty or factor == 1:
-        return qty
-    parsed = parse_qty(qty)
-    if not parsed:
-        return qty
-    amount, unit = parsed
-    return format_qty(amount * factor, unit)
-
-
-def combine_quantities(parts: list[str]) -> str:
-    by_unit: dict[str, Fraction] = {}
-    order: list[str] = []
-    leftover: list[str] = []
-    flat: list[str] = []
-    for raw in parts:
-        qty = (raw or "").strip()
-        if not qty:
-            continue
-        if " + " in qty:
-            flat.extend(bit.strip() for bit in qty.split(" + ") if bit.strip())
-        else:
-            flat.append(qty)
-    for qty in flat:
-        parsed = parse_qty(qty)
+    @classmethod
+    def scale_quantity(cls, text: str, factor: Fraction) -> str:
+        qty = (text or "").strip()
+        if not qty or factor == 1:
+            return qty
+        parsed = cls.parse_qty(qty)
         if not parsed:
-            leftover.append(qty)
-            continue
+            return qty
         amount, unit = parsed
-        if unit not in by_unit:
-            by_unit[unit] = Fraction(0)
-            order.append(unit)
-        by_unit[unit] += amount
-    bits = [format_qty(by_unit[u], u) for u in order]
-    bits.extend(leftover)
-    return " + ".join(bits)
+        return cls.format_qty(amount * factor, unit)
+
+    @classmethod
+    def combine_quantities(cls, parts: list[str]) -> str:
+        by_unit: dict[str, Fraction] = {}
+        order: list[str] = []
+        leftover: list[str] = []
+        flat: list[str] = []
+        for raw in parts:
+            qty = (raw or "").strip()
+            if not qty:
+                continue
+            if " + " in qty:
+                flat.extend(bit.strip() for bit in qty.split(" + ") if bit.strip())
+            else:
+                flat.append(qty)
+        for qty in flat:
+            parsed = cls.parse_qty(qty)
+            if not parsed:
+                leftover.append(qty)
+                continue
+            amount, unit = parsed
+            if unit not in by_unit:
+                by_unit[unit] = Fraction(0)
+                order.append(unit)
+            by_unit[unit] += amount
+        bits = [cls.format_qty(by_unit[u], u) for u in order]
+        bits.extend(leftover)
+        return " + ".join(bits)
+
+
+_norm_unit = IngredientQuantities.norm_unit
+normalize_vulgar = IngredientQuantities.normalize_vulgar
+_clean_unit = IngredientQuantities.clean_unit
+parse_qty = IngredientQuantities.parse_qty
+split_ingredient_line = IngredientQuantities.split_line
+coerce_qty_name = IngredientQuantities.coerce_qty_name
+format_qty = IngredientQuantities.format_qty
+scale_quantity = IngredientQuantities.scale_quantity
+combine_quantities = IngredientQuantities.combine_quantities
 
 
 def merge_grocery(
@@ -434,3 +439,221 @@ def merge_grocery(
     aisle_order = {aisle: index for index, aisle in enumerate(AISLES)}
     lines.sort(key=lambda x: (aisle_order.get(x["aisle"], 9), x["name"]))
     return lines
+
+
+class IngredientQuantityTypes(IngredientQuantities):
+    """Catalog quantity types built on IngredientQuantities' unit and amount rules."""
+
+    UNIT_ALIASES = {
+        **IngredientQuantities.UNIT_ALIASES,
+        "count": "count",
+        "item": "count",
+        "items": "count",
+        "# of items": "count",
+        "each": "count",
+        "unit": "count",
+        "units": "count",
+        "whole": "count",
+        "pkg": "pkg",
+        "pkgs": "pkg",
+        "package": "pkg",
+        "packages": "pkg",
+        "jar": "jar",
+        "jars": "jar",
+        "bag": "bag",
+        "bags": "bag",
+        "box": "box",
+        "boxes": "box",
+        "bottle": "bottle",
+        "bottles": "bottle",
+        "quart": "quart",
+        "quarts": "quart",
+        "qt": "quart",
+        "qts": "quart",
+        "gallon": "gallon",
+        "gallons": "gallon",
+        "gal": "gallon",
+        "slice": "slice",
+        "slices": "slice",
+        "g": "g",
+        "gram": "g",
+        "grams": "g",
+        "kg": "kg",
+        "kilogram": "kg",
+        "kilograms": "kg",
+        "ml": "ml",
+        "milliliter": "ml",
+        "milliliters": "ml",
+        "l": "l",
+        "liter": "l",
+        "liters": "l",
+    }
+    CHOICES = (
+        ("count", "# of items"),
+        ("oz", "Ounce (oz)"),
+        ("lb", "Pound (lb)"),
+        ("can", "Can"),
+        ("pkg", "Package"),
+        ("jar", "Jar"),
+        ("bag", "Bag"),
+        ("box", "Box"),
+        ("bottle", "Bottle"),
+        ("cup", "Cup"),
+        ("tbsp", "Tablespoon (tbsp)"),
+        ("tsp", "Teaspoon (tsp)"),
+        ("fl oz", "Fluid ounce (fl oz)"),
+        ("pint", "Pint"),
+        ("quart", "Quart"),
+        ("gallon", "Gallon"),
+        ("bunch", "Bunch"),
+        ("head", "Head"),
+        ("clove", "Clove"),
+        ("slice", "Slice"),
+        ("g", "Gram (g)"),
+        ("ml", "Milliliter (ml)"),
+    )
+    _COUNT_WORDS = frozenset(
+        {
+            "large",
+            "medium",
+            "small",
+            "whole",
+            "fillet",
+            "fillets",
+            "filet",
+            "filets",
+            "breast",
+            "breasts",
+            "thigh",
+            "thighs",
+            "chop",
+            "chops",
+            "steak",
+            "steaks",
+            "piece",
+            "pieces",
+            "link",
+            "links",
+            "patty",
+            "patties",
+            "ear",
+            "ears",
+        }
+    )
+    _IGNORED_UNITS = frozenset({"pinch", "pinches", "dash", "dashes"})
+    _PRIORITY = {
+        u: idx
+        for idx, u in enumerate(
+            (
+                "l",
+                "ml",
+                "kg",
+                "g",
+                "tsp",
+                "tbsp",
+                "cup",
+                "fl oz",
+                "gallon",
+                "quart",
+                "pint",
+                "slice",
+                "clove",
+                "head",
+                "bunch",
+                "count",
+                "oz",
+                "lb",
+                "bottle",
+                "box",
+                "bag",
+                "jar",
+                "pkg",
+                "can",
+            )
+        )
+    }
+
+    @classmethod
+    def normalize(cls, raw: str) -> str:
+        """Normalize standard quantity types while preserving custom values."""
+        cleaned = _collapse_ws(raw).lower().rstrip(".")
+        if not cleaned:
+            return ""
+        return cls.UNIT_ALIASES.get(cleaned, cleaned[:40])
+
+    @classmethod
+    def _unit_from_tail(cls, tail: str) -> str:
+        rest = cls.PAREN_WT_RE.sub("", tail).strip()
+        if not rest:
+            return "count"
+        words = rest.lower().split()
+        if len(words) >= 2:
+            two = f"{words[0].rstrip('.')} {words[1].rstrip('.')}"
+            if two in cls.UNIT_ALIASES:
+                return cls.UNIT_ALIASES[two]
+        first = words[0].rstrip(".,")
+        if first in cls._IGNORED_UNITS:
+            return ""
+        if first in cls._COUNT_WORDS:
+            return "count"
+        return cls.UNIT_ALIASES.get(first, "")
+
+    @classmethod
+    def measure_type(cls, text: str) -> str:
+        """Extract the quantity type from a recipe measurement using the parent parser."""
+        parsed = cls.parse_qty(text)
+        if parsed is not None:
+            _amount, unit = parsed
+            if not unit:
+                return "count"
+            return cls._unit_from_tail(unit)
+        s = cls.normalize_vulgar(text)
+        amt = cls.AMOUNT_RE.match(s)
+        if not amt:
+            return ""
+        return cls._unit_from_tail(s[amt.end() :].lstrip())
+
+    @classmethod
+    def suggest(cls, name: str, zone: str, quantities: list[str]) -> str:
+        """Suggest a quantity type from recipe measurements, falling back to name/zone."""
+        counts: dict[str, int] = {}
+        for raw in quantities:
+            for part in (raw or "").split(" + "):
+                unit = cls.measure_type(part)
+                if unit:
+                    counts[unit] = counts.get(unit, 0) + 1
+        if counts:
+            return max(counts, key=lambda u: (counts[u], cls._PRIORITY.get(u, -1), u))
+        lowered = pantry_key(name)
+        if re.search(r"\bcanned\b", lowered):
+            return "can"
+        if re.search(r"\bjar(?:red)?\b", lowered):
+            return "jar"
+        if zone == "freezer" and re.search(r"\bfrozen\b", lowered):
+            return "bag"
+        if re.search(r"\bgarlic\b", lowered):
+            return "clove"
+        if re.search(r"\b(?:cilantro|parsley|dill|mint|basil|scallions?|green onions?|kale|chard)\b", lowered):
+            return "bunch"
+        if re.search(r"\b(?:lettuce|romaine|cabbage|cauliflower|broccoli)\b", lowered):
+            return "head"
+        if re.search(
+            r"\b(?:eggs?|fillets?|filets?|breasts?|thighs?|chops?|steaks?|burgers?|patt(?:y|ies)|"
+            r"sausages?|hot dogs?|buns?|rolls?|bagels?|pitas?|tortillas?|avocados?|onions?|"
+            r"shallots?|lemons?|limes?|oranges?|apples?|bananas?|pears?|peaches?|plums?|"
+            r"potatoes?|sweet potatoes?|tomatoes?|peppers?|cucumbers?|zucchini|eggplant|squash)\b",
+            lowered,
+        ):
+            return "count"
+        if re.search(
+            r"\b(?:oil|vinegar|broth|stock|milk|cream|juice|wine|sauce|syrup|honey|dressing|marinara|salsa)\b",
+            lowered,
+        ):
+            return "cup"
+        if zone == "spices":
+            return "tsp"
+        if zone == "produce":
+            return "count"
+        if zone in ("fridge", "freezer"):
+            return "oz"
+        return "count"
