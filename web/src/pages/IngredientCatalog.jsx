@@ -22,6 +22,7 @@ export function IngredientCatalog() {
   const [items, setItems] = useState(null);
   const [quantityTypes, setQuantityTypes] = useState(DEFAULT_QTY_TYPES);
   const [query, setQuery] = useState("");
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [edit, setEdit] = useState(null);
   const [source, setSource] = useState(null);
   const [additionalSources, setAdditionalSources] = useState([]);
@@ -105,9 +106,12 @@ export function IngredientCatalog() {
     setExpandedRecipes(prev => ({ ...prev, [key]: !prev[key] }));
   }
 
-  const visible = (items || []).filter(i => i.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = (items || []).filter(i => (!duplicatesOnly || i.duplicate_group) &&
+    i.name.toLowerCase().includes(query.trim().toLowerCase()));
   const candidates = source ? (items || []).filter(i => i.key !== source.key &&
-    i.name.toLowerCase().includes(findTarget.trim().toLowerCase())).slice(0, 12) : [];
+    i.name.toLowerCase().includes(findTarget.trim().toLowerCase()))
+    .sort((a, b) => Number(b.duplicate_group === source.duplicate_group && !!source.duplicate_group) -
+      Number(a.duplicate_group === source.duplicate_group && !!source.duplicate_group)).slice(0, 12) : [];
 
   return (
     <section className="screen">
@@ -267,6 +271,10 @@ export function IngredientCatalog() {
               <label>Search ingredients{" "}
                 <input className="field" type="search" value={query} onChange={e => setQuery(e.target.value)} />
               </label>
+              <label>
+                <input type="checkbox" checked={duplicatesOnly} onChange={e => setDuplicatesOnly(e.target.checked)} />
+                Possible duplicates
+              </label>
               <button type="button" className="btn-primary" disabled={busy || !items}
                 onClick={() => {
                   setError("");
@@ -287,6 +295,7 @@ export function IngredientCatalog() {
                 <article className="review-card catalog-card" key={item.key}>
                   <h2>{item.name}</h2>
                   <p className="muted catalog-zone">{ZONES[item.zone]}</p>
+                  {item.duplicate_group && <p className="muted">Possible duplicate · {item.duplicate_group}</p>}
 
                   <div className="catalog-qty-row">
                     <label className="catalog-qty-label">

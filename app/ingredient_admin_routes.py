@@ -1,4 +1,5 @@
 """Manual editing of shared ingredient choices."""
+from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -9,6 +10,7 @@ from app.db.database import transaction
 from app.db.ingredient_catalog import PublicIngredients, catalog_key, save_ingredient_edit
 from app.deps import AdminDep, DbDep
 from app.domain.grocery import IngredientQuantityTypes, combine_quantities
+from app.domain.ingredient_review import preparation_variant_key
 from app.domain.ingredients import pantry_key
 
 router = APIRouter(prefix="/admin/ingredients")
@@ -73,6 +75,8 @@ def list_public_ingredients(_admin=AdminDep, db=DbDep):
             prev = existing["quantity"]
             existing["quantity"] = combine_quantities([prev, qty] if prev else [qty])
 
+    review_keys = {key: preparation_variant_key(item["name"]) for key, item in items.items()}
+    review_counts = Counter(review_keys.values())
     out = []
     for item in items.values():
         key = item["key"]
@@ -82,6 +86,7 @@ def list_public_ingredients(_admin=AdminDep, db=DbDep):
         )
         out.append({
             **item,
+            "duplicate_group": review_keys[key] if review_counts[review_keys[key]] > 1 else "",
             "quantity_type": item.get("quantity_type") or "",
             "suggested_quantity_type": suggested,
             "recipes": recipes,

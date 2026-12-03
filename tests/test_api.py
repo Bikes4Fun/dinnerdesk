@@ -3003,8 +3003,11 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         assert client.post(url, json=item).status_code == 403
 
 
-def test_catalog_measurement_mismatches_follow_recipe_and_ingredient_edits(tmp_path):
+def test_catalog_measurement_mismatches_follow_recipe_and_ingredient_edits(tmp_path, monkeypatch):
     from app.db.database import connect
+    from app.domain import ingredient_review
+
+    monkeypatch.setattr(ingredient_review, "flagged_recipes_path", lambda _: tmp_path / "flagged.json")
 
     with _client(tmp_path) as client:
         ingredients_url = "/api/admin/ingredients"
@@ -3045,6 +3048,26 @@ def test_catalog_measurement_mismatches_follow_recipe_and_ingredient_edits(tmp_p
                        ("1 bunch + 1 tsp",))
             db.commit()
         assert [issue["raw"] for issue in flags()] == ["1 bunch + 1 tsp"]
+
+
+def test_catalog_shows_possible_duplicate_ingredients(tmp_path):
+    url = "/api/admin/ingredients"
+    with _client(tmp_path) as client:
+        names = ["chopped fresh parsley", "chopped parsley for garnish", "parsley flakes"]
+        assert client.patch("/api/recipes/1", json={"ingredients": [
+            {"name": name, "quantity": "1 tsp"} for name in names
+        ]}).status_code == 200
+        items = {item["name"]: item for item in client.get(url).json()["items"]}
+        assert all(items[name]["duplicate_group"] == "parsley" for name in names[:2])
+        assert items["parsley flakes"]["duplicate_group"] != "parsley"
+
+        assert client.post(f"{url}/combine", params={"key": items[names[1]]["key"]},
+                           json={"target_key": items[names[0]]["key"]}).status_code == 200
+        groups = {item["name"]: item["duplicate_group"] for item in client.get(url).json()["items"]}
+        assert names[1] not in groups
+        assert list(groups.values()).count("parsley") < sum(
+            item["duplicate_group"] == "parsley" for item in items.values()
+        )
 
 
 def test_admin_ingredients_show_recipes_and_editable_quantity_type(tmp_path):

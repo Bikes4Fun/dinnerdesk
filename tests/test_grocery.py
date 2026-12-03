@@ -374,6 +374,8 @@ def test_quantity_type_extraction_and_suggestion():
     assert IngredientQuantityTypes.measure_type("12 oz") == "oz"
     assert IngredientQuantityTypes.measure_type("4 (4 oz) fillets") == "count"
     assert IngredientQuantityTypes.measure_type("2") == "count"
+    assert IngredientQuantityTypes.measure_type("1 small bunch") == "bunch"
+    assert IngredientQuantityTypes.measure_type("1 small onion") == "count"
     assert IngredientQuantityTypes.measure_type("1 (14.5 oz) can") == "can"
     assert IngredientQuantityTypes.measure_type("8 fl. oz.") == "fl oz"
     assert IngredientQuantityTypes.measure_type("to taste") == ""

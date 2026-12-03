@@ -587,6 +587,10 @@ class IngredientQuantityTypes(IngredientQuantities):
         if not rest:
             return "count"
         words = rest.lower().split()
+        if len(words) > 1 and words[0] in {"large", "medium", "small"}:
+            words = words[1:]
+            if words[0].rstrip(".,") not in cls.UNIT_ALIASES:
+                return "count"
         if len(words) >= 2:
             two = f"{words[0].rstrip('.')} {words[1].rstrip('.')}"
             if two in cls.UNIT_ALIASES:
