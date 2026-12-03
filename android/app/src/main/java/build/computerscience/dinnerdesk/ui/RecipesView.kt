@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import build.computerscience.dinnerdesk.data.Api
@@ -445,12 +447,7 @@ fun RecipeDetailView(id: Int) {
                     if (tab == RecipePageTab.Overview && r.prettyTags.isNotEmpty()) Text(r.prettyTags, style = Theme.subtitle, color = Theme.muted)
                     if (tab == RecipePageTab.Overview) {
                         Text("Ingredients", style = Theme.title, color = Theme.ink)
-                        Column {
-                            r.ingredients.forEachIndexed { i, ing ->
-                                if (i > 0) Hairline()
-                                IngredientRow(ing, scaleAmount(ing.quantity ?: "", r.servings, mealServings))
-                            }
-                        }
+                        IngredientList(r.ingredients.map { it to scaleAmount(it.quantity ?: "", r.servings, mealServings) })
                     } else {
                         Text("Steps", style = Theme.title, color = Theme.ink)
                         if (r.instructionsCustomized) Text(Copy.text("ui.instructions.customized.by.dinner.desk"), style = Theme.subtitle, color = Theme.muted)
@@ -512,17 +509,28 @@ private fun ServingsRow(servings: Int, minutes: Int?, bump: (Int) -> Unit) {
 }
 
 @Composable
-private fun IngredientRow(ing: IngredientLine, qty: String) {
-    val large = isAccessibilitySize
-    if (large) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (qty.isNotEmpty()) Text(qty, style = Theme.count, color = Theme.muted)
-            Text(ing.name, style = Theme.body, color = Theme.ink)
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            if (qty.isNotEmpty()) Text(qty, style = Theme.count, color = Theme.muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-            Text(ing.name, style = Theme.body, color = Theme.ink, modifier = Modifier.weight(1f))
+private fun IngredientList(rows: List<Pair<IngredientLine, String>>) {
+    if (rows.isEmpty()) return
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val qtyWidth = with(density) {
+        rows.maxOf { (_, qty) -> if (qty.isEmpty()) 0 else measurer.measure(qty, style = Theme.count, maxLines = 1).size.width }
+            .toDp()
+    }.coerceAtMost(160.dp)
+    Column {
+        rows.forEachIndexed { i, (ing, qty) ->
+            if (i > 0) Hairline()
+            if (isAccessibilitySize) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (qty.isNotEmpty()) Text(qty, style = Theme.count, color = Theme.muted)
+                    Text(ing.name, style = Theme.body, color = Theme.ink)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    Text(qty, style = Theme.count, color = Theme.muted, modifier = Modifier.width(qtyWidth).padding(top = 3.dp))
+                    Text(ing.name, style = Theme.body, color = Theme.ink, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

@@ -914,8 +914,11 @@ def test_signup_checkbox_records_agreement(tmp_path):
 def test_ios_privacy_version_matches_server():
     from app import privacy
 
-    auth_api = Path(__file__).resolve().parents[1] / "ios/dinnerdesk/AuthAPI.swift"
+    root = Path(__file__).resolve().parents[1]
+    auth_api = root / "ios/dinnerdesk/AuthAPI.swift"
+    copy = root / "ios/dinnerdesk/copy.json"
     assert f'privacyVersion = "{privacy.PRIVACY_VERSION}"' in auth_api.read_text(encoding="utf-8")
+    assert f'"privacy.version": "{privacy.PRIVACY_VERSION}"' in copy.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("consent", [{}, {"agreed_privacy": True},
