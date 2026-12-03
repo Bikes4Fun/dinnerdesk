@@ -1969,7 +1969,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   scrollbar-width: none;
 }
 .plan-strip-track::-webkit-scrollbar { display: none; }
-.plan-strip-track li { flex: 0 0 64px; scroll-snap-align: start; }
+.plan-strip-track li { flex: 0 0 88px; scroll-snap-align: start; }
 .plan-strip-track li.is-cooked .food-photo { opacity: 0.5; }
 .plan-strip-open { display: block; width: 100%; padding: 0; text-align: left; }
 .plan-strip-open .food-photo { display: block; width: 64px; border-radius: 10px; overflow: hidden; }
@@ -2339,3 +2339,4 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 /* Short link pairs (first open, sign in) stay on one line each. */
 .auth-pad .text-link { white-space: nowrap; }
 .auth-pad .adaptive-actions .text-link { white-space: normal; }
+.plan-meal .meal-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }

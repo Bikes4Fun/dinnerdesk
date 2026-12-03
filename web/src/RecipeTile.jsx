@@ -287,7 +287,7 @@ export function RecipeTile({
       )}
       {showYourSelection && (
         <p className="recipe-tile-meta-line" style={{ opacity: yourSelection ? 1 : 0 }} aria-hidden={!yourSelection}>
-          Your selection
+          {Copy.text("ui.your.selection")}
         </p>
       )}
       {showSchedule && (
