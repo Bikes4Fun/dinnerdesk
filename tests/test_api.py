@@ -3010,7 +3010,9 @@ def test_admin_ingredients_show_recipes_and_editable_quantity_type(tmp_path):
             {"name": "garlic", "quantity": "1 clove"},
         ]}).status_code == 200
 
-        items = {item["name"]: item for item in client.get(url).json()["items"]}
+        payload = client.get(url).json()
+        assert any(opt["value"] == "count" and opt["label"] == "# of items" for opt in payload["quantity_types"])
+        items = {item["name"]: item for item in payload["items"]}
         salmon = items["salmon fillets"]
         assert salmon["recipes"] == [{"id": 1, "name": "Soup", "quantity": "12 oz"}]
         assert salmon["suggested_quantity_type"] == "oz"

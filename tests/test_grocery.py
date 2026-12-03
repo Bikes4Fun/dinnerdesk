@@ -1,11 +1,10 @@
 from app.domain.grocery import (
+    IngredientQuantities,
+    IngredientQuantityTypes,
     coerce_qty_name,
     grocery_item_name,
     grocery_names,
-    measure_unit_from_quantity,
     merge_grocery,
-    normalize_quantity_type,
-    suggest_quantity_type,
 )
 from app.domain.ingredients import aisle_for, zone_for
 
@@ -371,19 +370,20 @@ def test_catalog_name_keeps_its_own_identity():
 
 
 def test_quantity_type_extraction_and_suggestion():
-    assert measure_unit_from_quantity("12 oz") == "oz"
-    assert measure_unit_from_quantity("4 (4 oz) fillets") == "count"
-    assert measure_unit_from_quantity("2") == "count"
-    assert measure_unit_from_quantity("1 (14.5 oz) can") == "can"
-    assert measure_unit_from_quantity("8 fl. oz.") == "fl oz"
-    assert measure_unit_from_quantity("to taste") == ""
+    assert issubclass(IngredientQuantityTypes, IngredientQuantities)
+    assert IngredientQuantityTypes.measure_type("12 oz") == "oz"
+    assert IngredientQuantityTypes.measure_type("4 (4 oz) fillets") == "count"
+    assert IngredientQuantityTypes.measure_type("2") == "count"
+    assert IngredientQuantityTypes.measure_type("1 (14.5 oz) can") == "can"
+    assert IngredientQuantityTypes.measure_type("8 fl. oz.") == "fl oz"
+    assert IngredientQuantityTypes.measure_type("to taste") == ""
 
-    assert normalize_quantity_type("Ounces") == "oz"
-    assert normalize_quantity_type("# of items") == "count"
-    assert normalize_quantity_type("cans") == "can"
-    assert normalize_quantity_type("  Loaf ") == "loaf"
+    assert IngredientQuantityTypes.normalize("Ounces") == "oz"
+    assert IngredientQuantityTypes.normalize("# of items") == "count"
+    assert IngredientQuantityTypes.normalize("cans") == "can"
+    assert IngredientQuantityTypes.normalize("  Loaf ") == "loaf"
 
-    assert suggest_quantity_type("salmon fillets", "fridge", ["12 oz", "16 oz", "2 fillets"]) == "oz"
-    assert suggest_quantity_type("salmon fillets", "fridge", ["2 fillets", "4 (4 oz) fillets"]) == "count"
-    assert suggest_quantity_type("canned black beans", "dry", []) == "can"
-    assert suggest_quantity_type("ground cumin", "spices", ["to taste"]) == "tsp"
+    assert IngredientQuantityTypes.suggest("salmon fillets", "fridge", ["12 oz", "16 oz", "2 fillets"]) == "oz"
+    assert IngredientQuantityTypes.suggest("salmon fillets", "fridge", ["2 fillets", "4 (4 oz) fillets"]) == "count"
+    assert IngredientQuantityTypes.suggest("canned black beans", "dry", []) == "can"
+    assert IngredientQuantityTypes.suggest("ground cumin", "spices", ["to taste"]) == "tsp"

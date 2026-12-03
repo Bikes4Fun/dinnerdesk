@@ -8,7 +8,7 @@ from app.db.catalog import public_recipe_sql
 from app.db.database import transaction
 from app.db.ingredient_catalog import PublicIngredients, catalog_key, save_ingredient_edit
 from app.deps import AdminDep, DbDep
-from app.domain.grocery import combine_quantities, normalize_quantity_type, suggest_quantity_type
+from app.domain.grocery import IngredientQuantityTypes, combine_quantities
 from app.domain.ingredients import pantry_key
 
 router = APIRouter(prefix="/admin/ingredients")
@@ -76,14 +76,19 @@ def list_public_ingredients(_admin=AdminDep, db=DbDep):
     for item in items.values():
         key = item["key"]
         recipes = sorted(recipes_by_key.get(key, {}).values(), key=lambda r: (r["name"].casefold(), r["id"]))
-        suggested = suggest_quantity_type(item["name"], item["zone"], quantities_by_key.get(key, []))
+        suggested = IngredientQuantityTypes.suggest(
+            item["name"], item["zone"], quantities_by_key.get(key, [])
+        )
         out.append({
             **item,
             "quantity_type": item.get("quantity_type") or "",
             "suggested_quantity_type": suggested,
             "recipes": recipes,
         })
-    return {"items": sorted(out, key=lambda row: row["name"].casefold())}
+    return {
+        "items": sorted(out, key=lambda row: row["name"].casefold()),
+        "quantity_types": [{"value": v, "label": l} for v, l in IngredientQuantityTypes.CHOICES],
+    }
 
 
 def _save(db, body, original_key=None):
@@ -102,7 +107,7 @@ def _save(db, body, original_key=None):
         ):
             raise HTTPException(409, "That ingredient already exists. Use Combine to join the entries.")
         if "quantity_type" in body.model_fields_set:
-            qty_type = normalize_quantity_type(body.quantity_type)
+            qty_type = IngredientQuantityTypes.normalize(body.quantity_type)
         else:
             qty_type = original.get("quantity_type", "") if original else ""
         save_ingredient_edit(db, key, name, body.zone, quantity_type=qty_type)
