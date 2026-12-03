@@ -22,8 +22,10 @@ export function IngredientCatalog() {
   const [items, setItems] = useState(null);
   const [quantityTypes, setQuantityTypes] = useState(DEFAULT_QTY_TYPES);
   const [query, setQuery] = useState("");
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [edit, setEdit] = useState(null);
   const [source, setSource] = useState(null);
+  const [additionalSources, setAdditionalSources] = useState([]);
   const [findTarget, setFindTarget] = useState("");
   const [target, setTarget] = useState(null);
   const [expandedRecipes, setExpandedRecipes] = useState({});
@@ -88,18 +90,28 @@ export function IngredientCatalog() {
   function combine(item) {
     setEdit(null);
     setSource(item);
+    setAdditionalSources([]);
     setFindTarget("");
     setTarget(null);
     setError("");
+  }
+
+  function toggleCombineSource(item) {
+    setAdditionalSources(prev => prev.some(selected => selected.key === item.key)
+      ? prev.filter(selected => selected.key !== item.key)
+      : [...prev, item]);
   }
 
   function toggleRecipes(key) {
     setExpandedRecipes(prev => ({ ...prev, [key]: !prev[key] }));
   }
 
-  const visible = (items || []).filter(i => i.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = (items || []).filter(i => (!duplicatesOnly || i.duplicate_group) &&
+    i.name.toLowerCase().includes(query.trim().toLowerCase()));
   const candidates = source ? (items || []).filter(i => i.key !== source.key &&
-    i.name.toLowerCase().includes(findTarget.trim().toLowerCase())).slice(0, 12) : [];
+    i.name.toLowerCase().includes(findTarget.trim().toLowerCase()))
+    .sort((a, b) => Number(b.duplicate_group === source.duplicate_group && !!source.duplicate_group) -
+      Number(a.duplicate_group === source.duplicate_group && !!source.duplicate_group)).slice(0, 12) : [];
 
   return (
     <section className="screen">
@@ -209,23 +221,45 @@ export function IngredientCatalog() {
         ) : source ? (
           <div className="review-card">
             <h2>Combine {source.name}</h2>
-            <p>Choose the ingredient to keep. Searches for {source.name} will find that entry.</p>
-            <label className="block-label">Find ingredient to keep
+            <p>Choose one ingredient to keep and select any additional ingredients to combine.</p>
+            <label className="block-label">Find ingredients
               <input className="field" type="search" value={findTarget} disabled={busy}
-                onChange={e => { setFindTarget(e.target.value); setTarget(null); }} />
+                onChange={e => setFindTarget(e.target.value)} />
             </label>
             {candidates.length === 0 && <p>No matching ingredients.</p>}
-            <div className="recipe-inline-actions">
-              {candidates.map(item => (
-                <button type="button" className={target?.key === item.key ? "btn-primary" : "btn-secondary"}
-                  aria-pressed={target?.key === item.key} key={item.key} disabled={busy} onClick={() => setTarget(item)}>
-                  {item.name}
-                </button>
+            <ul className="catalog-recipe-list">
+              {candidates.map(item => {
+                const selected = additionalSources.some(entry => entry.key === item.key);
+                return (
+                  <li key={item.key} className="recipe-inline-actions">
+                    <label>
+                      <input type="checkbox" checked={selected} disabled={busy || target?.key === item.key}
+                        aria-label={`Combine ${item.name}`} onChange={() => toggleCombineSource(item)} />
+                      {item.name}
+                    </label>
+                    <button type="button" className={target?.key === item.key ? "btn-primary" : "btn-secondary"}
+                      aria-label={`Keep ${item.name}`} aria-pressed={target?.key === item.key}
+                      disabled={busy || selected} onClick={() => setTarget(item)}>Keep</button>
+                  </li>
+                );
+              })}
+            </ul>
+            <p>Combine into {target?.name || "the ingredient you choose to keep"}:</p>
+            <ul className="catalog-recipe-list">
+              <li>{source.name}</li>
+              {additionalSources.map(item => (
+                <li key={item.key}>{item.name}{" "}
+                  <button type="button" className="text-link" disabled={busy}
+                    aria-label={`Deselect ${item.name}`} onClick={() => toggleCombineSource(item)}>Deselect</button>
+                </li>
               ))}
-            </div>
+            </ul>
             <div className="recipe-inline-actions">
               <button type="button" className="btn-primary" disabled={busy || !target}
-                onClick={() => run(() => api.combineAdminIngredients(source.key, target.key), `Combined into ${target.name}.`)}>
+                onClick={() => run(
+                  () => api.combineAdminIngredients(source.key, target.key, additionalSources.map(item => item.key)),
+                  `Combined into ${target.name}.`,
+                )}>
                 {target ? `Keep ${target.name} and combine` : "Combine ingredients"}
               </button>
               <button type="button" className="btn-secondary" disabled={busy} onClick={() => setSource(null)}>Cancel</button>
@@ -236,6 +270,10 @@ export function IngredientCatalog() {
             <div className="recipe-inline-actions">
               <label>Search ingredients{" "}
                 <input className="field" type="search" value={query} onChange={e => setQuery(e.target.value)} />
+              </label>
+              <label>
+                <input type="checkbox" checked={duplicatesOnly} onChange={e => setDuplicatesOnly(e.target.checked)} />
+                Possible duplicates
               </label>
               <button type="button" className="btn-primary" disabled={busy || !items}
                 onClick={() => {
@@ -257,6 +295,7 @@ export function IngredientCatalog() {
                 <article className="review-card catalog-card" key={item.key}>
                   <h2>{item.name}</h2>
                   <p className="muted catalog-zone">{ZONES[item.zone]}</p>
+                  {item.duplicate_group && <p className="muted">Possible duplicate · {item.duplicate_group}</p>}
 
                   <div className="catalog-qty-row">
                     <label className="catalog-qty-label">

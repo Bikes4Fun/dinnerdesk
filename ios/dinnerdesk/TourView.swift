@@ -310,11 +310,9 @@ struct TourView: View {
 
   private func mealRow(_ slot: PlanSlot) -> some View {
     HStack(spacing: 12) {
-      RecipePhoto(path: slot.photoPath).frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
-      VStack(alignment: .leading, spacing: 2) {
-        Text(slot.recipeName).font(Theme.recipeCardName).foregroundStyle(Theme.ink).lineLimit(3)
-        if let m = slot.cookingMinutes { Text("\(m) min").font(Theme.subtitle).foregroundStyle(Theme.muted) }
-      }
+      RecipeTile(
+        name: slot.recipeName, photoPath: slot.photoPath, minutes: slot.cookingMinutes,
+        meta: RecipeTileMeta(placement: .beside))
       Spacer(minLength: 0)
       if proposal?.suggestedRecipeIds?.contains(slot.recipeId) == true {
         Button { Task { await swap(slot) } } label: {

@@ -3236,10 +3236,15 @@ def get_ingredient_review(db: PgConnection = DbDep, _admin=AdminDep):
 
 
 @router.get("/dev/ingredient-review/flagged")
-def get_flagged_recipes(db: PgConnection = DbDep, household_id: int = HhDep, _admin=AdminDep):
+def get_flagged_recipes(
+    check_measurements: bool = False, db: PgConnection = DbDep,
+    household_id: int = HhDep, _admin=AdminDep,
+):
     rows = collect_flagged_recipes(ROOT)
     save_flagged_recipes(ROOT, rows)
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
+    if check_measurements:
+        rows.extend(PublicIngredients(db).quantity_review_flags(db))
     queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "hidden": [],
               "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(

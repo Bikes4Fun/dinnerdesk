@@ -17,7 +17,18 @@ export function RecipeFlags() {
   const [queue, setQueue] = useState("follow_up");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reviewRan, setReviewRan] = useState(false);
   useEffect(() => { api.flaggedRecipes().then(setData).catch((e) => setErr(e.message)); }, []);
+
+  async function runMeasurementReview() {
+    setBusy(true);
+    setErr("");
+    try {
+      setData(await api.flaggedRecipes(true));
+      setReviewRan(true);
+    } catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  }
 
   async function resolve(recipe) {
     setBusy(true);
@@ -26,7 +37,7 @@ export function RecipeFlags() {
       if (queue === "hidden" || queue === "coming_soon") await api.retireRecipe(recipe.id, false);
       else if (queue === "follow_up") await api.recipeWorkflow(recipe.id, { to_edit: false, delete_requested: false });
       else await api.recipeWorkflow(recipe.id, { [queue]: false });
-      setData(await api.flaggedRecipes());
+      setData(await api.flaggedRecipes(reviewRan));
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   }
@@ -65,7 +76,12 @@ export function RecipeFlags() {
             </button>
           </div>
           {queue === "drafts" ? <RecipeDrafts /> : queue === "ingredients" ? <>
-            <p className="banner review-only">Ingredient text flagged for a hand edit. Open the recipe to fix it.</p>
+            <p className="banner review-only">Open a flagged recipe to review its ingredients and measurements.</p>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={runMeasurementReview}>
+              {busy ? "Reviewing measurements…" : "Run measurement review"}
+            </button>
+            {reviewRan && !data.reasons.some(({ reason }) => reason === "Ingredient measurement mismatch") &&
+              <p role="status">No ingredient measurement mismatches found.</p>}
             {data.reasons.map((bucket) => (
               <article className="review-card" key={bucket.reason}>
                 <div className="review-progress"><span>{bucket.reason}</span><span>{bucket.count}</span></div>
@@ -75,7 +91,7 @@ export function RecipeFlags() {
                       {recipe.recipe_id
                         ? <button type="button" className="text-link" onClick={() => go(`/recipes/${recipe.recipe_id}`)}>{recipe.name}</button>
                         : <strong>{recipe.name}</strong>}
-                      <small>{recipe.source} · {recipe.ingredient_name} · “{recipe.raw}”</small>
+                      <small>{recipe.note || `${recipe.source} · ${recipe.ingredient_name} · “${recipe.raw}”`}</small>
                       {recipe.source_url && <a href={recipe.source_url} target="_blank" rel="noreferrer">{Copy.text("ui.view.source")}</a>}
                     </div>
                   ))}

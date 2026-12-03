@@ -209,14 +209,16 @@ export const api = {
   putDevNotes: (id, text) =>
     req(`/api/recipes/${id}/dev-notes`, { method: "PUT", body: JSON.stringify({ text }) }),
   ingredientReview: () => req("/api/dev/ingredient-review"),
-  flaggedRecipes: () => req("/api/dev/ingredient-review/flagged"),
+  flaggedRecipes: (checkMeasurements = false) => req(
+    `/api/dev/ingredient-review/flagged${checkMeasurements ? "?check_measurements=true" : ""}`
+  ),
   recipeDrafts: () => request("/api/admin/recipe-drafts"),
   adminIngredients: () => request("/api/admin/ingredients"),
   saveAdminIngredient: (item, key) => request(key ? `/api/admin/ingredients?key=${encodeURIComponent(key)}` : "/api/admin/ingredients",
     { method: key ? "PUT" : "POST", body: JSON.stringify(item) }),
   removeAdminIngredient: (key) => request(`/api/admin/ingredients?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
-  combineAdminIngredients: (key, target_key) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
-    { method: "POST", body: JSON.stringify({ target_key }) }),
+  combineAdminIngredients: (key, target_key, source_keys = []) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
+    { method: "POST", body: JSON.stringify({ target_key, source_keys }) }),
   recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
   saveRecipeDraft: (key, body) =>
     request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),

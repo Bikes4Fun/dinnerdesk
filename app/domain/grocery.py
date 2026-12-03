@@ -587,6 +587,10 @@ class IngredientQuantityTypes(IngredientQuantities):
         if not rest:
             return "count"
         words = rest.lower().split()
+        if len(words) > 1 and words[0] in {"large", "medium", "small"}:
+            words = words[1:]
+            if words[0].rstrip(".,") not in cls.UNIT_ALIASES:
+                return "count"
         if len(words) >= 2:
             two = f"{words[0].rstrip('.')} {words[1].rstrip('.')}"
             if two in cls.UNIT_ALIASES:
@@ -612,6 +616,18 @@ class IngredientQuantityTypes(IngredientQuantities):
         if not amt:
             return ""
         return cls._unit_from_tail(s[amt.end() :].lstrip())
+
+    @classmethod
+    def matches(cls, quantity: str, expected: str) -> bool:
+        """Every measurement on an ingredient line must use the saved catalog type."""
+        for part in quantity.split(" + "):
+            detected = cls.measure_type(part)
+            if not detected:
+                parsed = cls.parse_qty(part)
+                detected = cls.normalize(parsed[1]) if parsed else ""
+            if detected != expected:
+                return False
+        return True
 
     @classmethod
     def suggest(cls, name: str, zone: str, quantities: list[str]) -> str:

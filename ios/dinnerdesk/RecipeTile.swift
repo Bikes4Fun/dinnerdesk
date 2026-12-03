@@ -322,49 +322,41 @@ struct RecipeTileMetaBlock: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       if meta.showCookTime || meta.showKitchenTested {
-        // * Reserved height so missing time / kitchen-tested does not shift tiles in a row.
         RecipeStatusLine(
           minutes: meta.showCookTime ? minutes : nil,
           reviewed: meta.showKitchenTested && reviewed
         )
-        .frame(minHeight: 16, alignment: .leading)
-        .opacity(statusVisible ? 1 : 0)
-        .accessibilityHidden(!statusVisible)
       }
       if meta.showServings {
         Group {
           if let servings = meta.servings {
             RecipeCardServings(servings: servings)
-          } else {
-            RecipeCardServings(servings: 0).hidden()
           }
         }
-        .frame(minHeight: 16, alignment: .leading)
+        .frame( maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showYourSelection {
-        Text(Copy.text("ui.your.selection"))
-          .font(Theme.subtitle)
-          .foregroundStyle(Theme.muted)
-          .opacity(meta.yourSelection ? 1 : 0)
-          .accessibilityHidden(!meta.yourSelection)
-          .frame(minHeight: 16, alignment: .leading)
+        Group {
+          if meta.yourSelection {
+            Text(Copy.text("ui.your.selection"))
+              .font(Theme.subtitle)
+              .foregroundStyle(Theme.muted)
+          }
+        }
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showSchedule {
-        Text(meta.scheduleLabel ?? "Schedule")
-          .font(Theme.subtitle)
-          .foregroundStyle(Theme.muted)
-          .opacity(meta.scheduleLabel != nil ? 1 : 0)
-          .accessibilityHidden(meta.scheduleLabel == nil)
-          .frame(minHeight: 16, alignment: .leading)
+        Group {
+          if let scheduleLabel = meta.scheduleLabel {
+            Text(scheduleLabel)
+              .font(Theme.subtitle)
+              .foregroundStyle(Theme.muted)
+          }
+        }
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  private var statusVisible: Bool {
-    let hasTime = meta.showCookTime && (minutes ?? 0) > 0
-    let hasBadge = meta.showKitchenTested && reviewed
-    return hasTime || hasBadge
   }
 }
 
@@ -424,7 +416,7 @@ struct RecipeTile<Overlay: View>: View {
   }
 
   var body: some View {
-    let tile = Group {
+    let content = Group {
       if meta.placement == .beside {
         HStack(alignment: .top, spacing: 12) {
           photo
@@ -438,9 +430,12 @@ struct RecipeTile<Overlay: View>: View {
       }
     }
     .contentShape(Rectangle())
-    .onTapGesture {
-      guard openEnabled else { return }
-      onOpen?()
+    let tile = Group {
+      if let onOpen {
+        content.onTapGesture { if openEnabled { onOpen() } }
+      } else {
+        content
+      }
     }
     if menuItems.isEmpty {
       tile

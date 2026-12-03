@@ -1,3 +1,4 @@
+import { RecipeTile } from "./RecipeTile.jsx";
 import { useEffect, useRef, useState } from "react";
 import FoodPhoto from "./FoodPhoto.jsx";
 import { Icon } from "./icons.jsx";
@@ -76,10 +77,7 @@ export function PlanStrip() {
       <ul className="plan-strip-track" ref={trackRef}>
         {slots.map((s) => (
           <li key={s.id} className={s.cooked ? "is-cooked" : undefined}>
-            <button type="button" className="plan-strip-open" onClick={() => go(`/recipes/${s.recipe_id}`)} aria-label={`Open ${s.recipe_name}`}>
-              <FoodPhoto path={s.photo_path} />
-              <span className="plan-strip-name">{s.recipe_name}</span>
-            </button>
+            <RecipeTile name={s.recipe_name} photoPath={s.photo_path} recipeId={s.recipe_id} photoOpacity={s.cooked ? 0.5 : 1} showCookTime={false} showKitchenTested={false} />
           </li>
         ))}
       </ul>

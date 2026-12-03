@@ -108,8 +108,23 @@ def proposal_key(name: str) -> str:
 
 
 def broad_key(name: str) -> str:
-    value = BROAD_MODIFIERS.sub(" ", proposal_key(name))
+    value = BROAD_MODIFIERS.sub(" ", proposal_key(preparation_variant_key(name)))
     return _clean_space(value)
+
+
+def preparation_variant_key(name: str) -> str:
+    """Compare catalog names while dropping preparation, serving, and amount wording."""
+    value = _clean_space(name).lower()
+    if re.search(r"\b(?:or|and)\b", value):
+        return plural_key(value)
+    value = re.sub(r"\s*\(optional\)|(?:[, ]+optional)$", "", value)
+    value = re.sub(r"[, ]+for garnish$", "", value)
+    without_size = re.sub(r"^(?:large|medium|small) ", "", value)
+    if LEADING_UNIT.match(without_size):
+        value = LEADING_UNIT.sub("", without_size)
+    value = re.sub(r"^(?:(?:fresh|chopped|minced|diced|finely|roughly)\s+)+", "", value)
+    value = re.sub(r",\s*(?:(?:finely|roughly)\s+)?(?:chopped|minced|diced)$", "", value)
+    return plural_key(_clean_space(value))
 
 
 FLAG_RULES = (

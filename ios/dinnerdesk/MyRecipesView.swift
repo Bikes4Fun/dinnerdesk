@@ -26,22 +26,9 @@ struct MyRecipesView: View {
         NavigationLink {
           RecipeDetailView(id: recipe.id)
         } label: {
-          HStack(spacing: 12) {
-            RecipePhoto(path: recipe.photoPath)
-              .frame(width: 56, height: 56)
-              .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-              Text(recipe.name)
-                .font(Theme.rowTitle)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-              if let minutes = recipe.cookingMinutes {
-                Text("\(minutes) min")
-                  .font(Theme.subtitle)
-                  .foregroundStyle(Theme.muted)
-              }
-            }
-          }
+          RecipeTile(
+            name: recipe.name, photoPath: recipe.photoPath, minutes: recipe.cookingMinutes,
+            meta: RecipeTileMeta(placement: .beside))
         }
         .themeRows()
       }
