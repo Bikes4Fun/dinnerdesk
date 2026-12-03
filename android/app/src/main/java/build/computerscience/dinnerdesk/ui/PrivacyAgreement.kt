@@ -5,13 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,9 +34,9 @@ import build.computerscience.dinnerdesk.data.Copy
 import kotlinx.coroutines.launch
 
 /**
- * The first-open privacy screen. Shows until this guest kitchen (or account) agrees to the current
- * privacy version (auth/status privacy_agreed). "I understand, continue" is the agreement.
- * Same screen as the website's PrivacyAgreement.jsx and iOS PrivacyAgreementView.
+ * First-open privacy sheet over the faded app. Shows until this guest kitchen (or account)
+ * agrees to the current privacy version. "I understand, continue" is the agreement.
+ * Same sheet as the website's PrivacyAgreement.jsx and iOS PrivacyAgreementView.
  */
 @Composable
 fun PrivacyAgreement() {
@@ -65,8 +63,9 @@ fun PrivacyAgreement() {
     }
 
     Column(
-        Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().widthIn(max = 440.dp).heightIn(max = 640.dp)
+            .clip(RoundedCornerShape(20.dp)).background(Theme.bg)
+            .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(Copy.appName, style = Theme.action, color = Theme.accent)

@@ -168,12 +168,23 @@ struct AuthGate<Content: View>: View {
         .background(Theme.bg)
       } else if session.needsSignIn {
         AuthView()
-      } else if session.needsPrivacyAgreement {
-        PrivacyAgreementView()
       } else {
         content()
+          .disabled(session.needsPrivacyAgreement)
+          .overlay {
+            if session.needsPrivacyAgreement {
+              ZStack {
+                Theme.ink.opacity(0.45).ignoresSafeArea()
+                PrivacyAgreementView()
+                  .frame(maxWidth: 440)
+                  .padding(16)
+              }
+            }
+          }
           .safeAreaInset(edge: .top) {
-            if session.status?.authenticated != true && !guestNoticeDismissed {
+            if session.needsPrivacyAgreement {
+              EmptyView()
+            } else if session.status?.authenticated != true && !guestNoticeDismissed {
               VStack(alignment: .leading, spacing: 6) {
                 Text(Copy.text("ui.guest.data.can.be.lost"))
                   .font(Theme.subtitle).foregroundStyle(Theme.muted)
