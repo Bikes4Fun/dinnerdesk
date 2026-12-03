@@ -2097,7 +2097,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .step-remove { min-height: 44px; padding: 0 8px; color: var(--heart); }
 .template-coming-soon, .add-menu button:disabled { opacity: 0.55; cursor: default; }
 
-.recipe-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: .75rem; margin-top: 4px; }
+.recipe-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: .75rem; margin-top: 4px; min-height: 1.1rem; }
 .kitchen-tested { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: inherit; font-weight: 600; }
 .kitchen-tested svg, .kitchen-tested-chip svg, .card-review svg { flex-shrink: 0; vertical-align: middle; }
 /* A child of .screen, which is a flex column, so without align-self the pill stretched the
