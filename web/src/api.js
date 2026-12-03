@@ -217,8 +217,8 @@ export const api = {
   saveAdminIngredient: (item, key) => request(key ? `/api/admin/ingredients?key=${encodeURIComponent(key)}` : "/api/admin/ingredients",
     { method: key ? "PUT" : "POST", body: JSON.stringify(item) }),
   removeAdminIngredient: (key) => request(`/api/admin/ingredients?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
-  combineAdminIngredients: (key, target_key) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
-    { method: "POST", body: JSON.stringify({ target_key }) }),
+  combineAdminIngredients: (key, target_key, source_keys = []) => request(`/api/admin/ingredients/combine?key=${encodeURIComponent(key)}`,
+    { method: "POST", body: JSON.stringify({ target_key, source_keys }) }),
   recipeDraft: (key) => request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`),
   saveRecipeDraft: (key, body) =>
     request(`/api/admin/recipe-drafts/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(body) }),

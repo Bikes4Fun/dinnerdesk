@@ -2966,11 +2966,21 @@ def test_admin_can_manage_public_ingredient_choices(tmp_path):
         assert update.status_code == 200
         target = update.json()
         source = inventory["garden herb blend"]
+        extra = client.post(url, json={"name": "chopped herb blend", "zone": "produce",
+                                      "quantity_type": "tsp"}).json()
+        assert client.post(f"{url}/combine", params={"key": source["key"]}, json={
+            "target_key": target["key"], "source_keys": [extra["key"], "missing"],
+        }).status_code == 404
+        assert {"garden herb blend", "chopped herb blend"} <= {
+            entry["name"] for entry in client.get(url).json()["items"]
+        }
         assert client.post(f"{url}/combine", params={"key": source["key"]},
-                           json={"target_key": target["key"]}).status_code == 200
-        for old in ("garden herb blend", "fresh herb blend"):
+                           json={"target_key": target["key"], "source_keys": [extra["key"]]}).status_code == 200
+        for old in ("garden herb blend", "fresh herb blend", "chopped herb blend"):
             search = client.get("/api/grocery-items", params={"q": old}).json()
             assert search["items"][0]["name"] == target["name"]
+        saved_target = next(entry for entry in client.get(url).json()["items"] if entry["key"] == target["key"])
+        assert saved_target["quantity_type"] == "tsp"
         pantry = client.get("/api/pantry/catalog").json()["items"]
         choice = next(item for item in pantry if item["name"] == target["name"])
         assert choice["zone"] == "fridge" and choice["catalog"]
