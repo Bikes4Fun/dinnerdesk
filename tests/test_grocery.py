@@ -1,3 +1,5 @@
+from fractions import Fraction
+
 from app.domain.grocery import (
     IngredientQuantities,
     IngredientQuantityTypes,
@@ -389,3 +391,33 @@ def test_quantity_type_extraction_and_suggestion():
     assert IngredientQuantityTypes.suggest("salmon fillets", "fridge", ["2 fillets", "4 (4 oz) fillets"]) == "count"
     assert IngredientQuantityTypes.suggest("canned black beans", "dry", []) == "can"
     assert IngredientQuantityTypes.suggest("ground cumin", "spices", ["to taste"]) == "tsp"
+
+
+def test_parenthetical_notes_are_ignored():
+    note = "(about 1 6oz fillet per person)"
+    for qty, name in [
+        (f"1 1/2 lb {note}", "salmon fillet"),
+        ("1 1/2 lb", f"salmon fillet {note}"),
+        ("", f"1 1/2 lb salmon fillet {note}"),
+        ("", f"1 1/2 lb {note} salmon fillet"),
+    ]:
+        assert coerce_qty_name(qty, name) == ("1 1/2 lb", "salmon fillet"), (qty, name)
+    assert coerce_qty_name("2", "salmon fillets (skin on), patted dry") == ("2", "salmon fillets, patted dry")
+    assert coerce_qty_name("1 lb (16 oz)", "pasta") == ("1 lb", "pasta")
+    assert IngredientQuantities.scale_quantity(f"1 1/2 lb {note}", Fraction(2)) == "3 lb"
+    assert IngredientQuantities.combine_quantities([f"1 1/2 lb {note}", "1 ½ lb"]) == "3 lb"
+    assert IngredientQuantityTypes.measure_type("1 1/2 lb (about 4 fillets)") == "lb"
+
+
+def test_package_size_in_parentheses_is_kept():
+    assert coerce_qty_name("", "1 (14 oz) can diced tomatoes") == ("1 (14 oz) can", "diced tomatoes")
+    assert IngredientQuantities.combine_quantities(["1 (14 oz) can", "1 (28 oz) can"]) == "1 (14 oz) can + 1 (28 oz) can"
+
+
+def test_noted_and_plain_lines_share_one_grocery_line():
+    rows = [
+        {"name": "salmon fillet (about 1 6oz fillet per person)", "quantity": "1 1/2 lb", "recipe_id": 1, "recipe_name": "A"},
+        {"name": "salmon fillet", "quantity": "1 ½ lb", "recipe_id": 2, "recipe_name": "B"},
+    ]
+    lines = [line for line in merge_grocery(rows, set(), set(), {}) if "salmon" in line["name"]]
+    assert len(lines) == 1 and lines[0]["quantity"] == "3 lb", lines

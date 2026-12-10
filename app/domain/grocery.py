@@ -115,6 +115,31 @@ _LEADING_PREP = re.compile(
 _LEADING_PREP_OR_PRODUCT = re.compile(rf"^{_MODIFIER}(?:minced|sliced)\s+", re.I)
 
 _PARENTHETICAL = re.compile(r"\s*\([^)]*\)")
+_ANY_PAREN = re.compile(r"\([^()]*\)")
+_PACK_SIZE = re.compile(
+    r"\(\s*[\d./]+(?:\s+[\d./]+)*\s*(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)", re.I
+)
+_ENDS_IN_NUMBER = re.compile(r"\d\s*$")
+
+
+def without_notes(text: str) -> str:
+    """`text` with every parenthetical note dropped.
+
+    "1 1/2 lb (about 1 6oz fillet per person)" is 1 1/2 lb, and "salmon fillet (skin on)" is
+    salmon fillet: a note is never scaled, combined or part of what you buy. The one kept is a
+    package size right after the amount, "1 (14 oz) can", since that says which can to buy.
+    """
+    s = text or ""
+    if "(" not in s:
+        return s
+
+    def drop(m: re.Match) -> str:
+        if _PACK_SIZE.fullmatch(m.group(0)) and _ENDS_IN_NUMBER.search(s[: m.start()]):
+            return m.group(0)
+        return " "
+
+    s = _ANY_PAREN.sub(drop, s)
+    return re.sub(r"\s+([,;])", r"\1", _collapse_ws(s)).strip(" ,;")
 _COMMA_NOTE = re.compile(r"^(?P<name>[^,]+),(?P<note>.*)$", re.S)
 _LEADING_FRESH = re.compile(r"^(?:freshly|fresh)\s+", re.I)
 _WORD = re.compile(r"[a-z]+")
@@ -248,7 +273,7 @@ class IngredientQuantities:
 
     @classmethod
     def parse_qty(cls, text: str) -> tuple[Fraction, str] | None:
-        s = cls.normalize_vulgar(text)
+        s = cls.normalize_vulgar(without_notes(text))
         if not s:
             return None
         s = re.sub(r"^(?:about|approx(?:imately)?)\s+", "", s, flags=re.I)
@@ -276,7 +301,7 @@ class IngredientQuantities:
     @classmethod
     def split_line(cls, line: str) -> tuple[str, str]:
         """Pull a leading amount/unit off a recipe line. Keep '2% milk' intact."""
-        s = cls.normalize_vulgar(re.sub(r"\s+", " ", (line or "").strip()))
+        s = cls.normalize_vulgar(without_notes(re.sub(r"\s+", " ", (line or "").strip())))
         if not s:
             return "", ""
         if re.match(r"^\d+\s*%", s):
@@ -300,8 +325,8 @@ class IngredientQuantities:
     @classmethod
     def coerce_qty_name(cls, quantity: str, name: str) -> tuple[str, str]:
         """Fix lines saved as quantity '1' + name 'cup yogurt' (or unit-only names)."""
-        qty = re.sub(r"\s+", " ", (quantity or "").strip())
-        nam = re.sub(r"\s+", " ", (name or "").strip())
+        qty = without_notes(re.sub(r"\s+", " ", (quantity or "").strip()))
+        nam = without_notes(re.sub(r"\s+", " ", (name or "").strip()))
         line = f"{qty} {nam}".strip()
         if not line:
             return "", ""
