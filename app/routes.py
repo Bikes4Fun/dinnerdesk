@@ -3258,7 +3258,7 @@ def get_flagged_recipes(
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
     if check_measurements:
         rows.extend(PublicIngredients(db).quantity_review_flags(db))
-    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "hidden": [],
+    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "photos_bad": [], "hidden": [],
               "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
         "SELECT id, name, household_id, provenance_json, dev_notes FROM recipes "
@@ -3268,7 +3268,7 @@ def get_flagged_recipes(
         item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None,
                 "dev_notes": recipe["dev_notes"]}
         for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"),
-                             ("photos_good", "photos_good"), ("hidden", "retired"),
+                             ("photos_good", "photos_good"), ("photos_bad", "photos_bad"), ("hidden", "retired"),
                              ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
             if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)
