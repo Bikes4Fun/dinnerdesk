@@ -1,5 +1,7 @@
 import { Copy } from "./Copy.js";
-export function scaleAmount(text, base, servings) {
+import { withoutNotes } from "./parseIngredient.js";
+export function scaleAmount(raw, base, servings) {
+  const text = withoutNotes(raw);
   if (!text || !base || base === servings) return text || "";
   const fractions = { "¼": "1/4", "½": "1/2", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8" };
   const normalized = text.replace(/[¼½¾⅓⅔⅛⅜⅝⅞]/g, (glyph) => ` ${fractions[glyph]} `).replace(/\s+/g, " ").trim();

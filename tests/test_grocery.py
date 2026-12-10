@@ -421,3 +421,14 @@ def test_noted_and_plain_lines_share_one_grocery_line():
     ]
     lines = [line for line in merge_grocery(rows, set(), set(), {}) if "salmon" in line["name"]]
     assert len(lines) == 1 and lines[0]["quantity"] == "3 lb", lines
+
+
+def test_without_notes_matches_the_shared_platform_fixture():
+    import json
+    from pathlib import Path
+
+    from app.domain.grocery import without_notes
+
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "ingredient_notes.json").read_text())
+    for case in fixture["cases"]:
+        assert without_notes(case["quantity"]) == case["stripped"], case

@@ -32,8 +32,21 @@ object Copy {
     }
 }
 
+private val packSize = Regex("^\\(\\s*[\\d./]+(?:\\s+[\\d./]+)*\\s*(?:fl\\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\\s*\\)$", RegexOption.IGNORE_CASE)
+
+/** Text with parenthetical notes dropped, the same rule as the server's without_notes:
+ * "1 1/2 lb (about 1 6oz fillet per person)" is "1 1/2 lb". A package size right after the
+ * amount ("1 (14 oz) can") is kept. Shared cases: tests/fixtures/ingredient_notes.json. */
+fun withoutNotes(text: String): String {
+    if (!text.contains('(')) return text
+    return Regex("\\([^()]*\\)").replace(text) { m ->
+        if (packSize.matches(m.value) && Regex("\\d\\s*$").containsMatchIn(text.substring(0, m.range.first))) m.value else " "
+    }.replace(Regex("\\s+"), " ").replace(Regex("\\s+([,;])"), "$1").trim(' ', ',', ';')
+}
+
 /** Scale amounts and ranges while preserving units and package dimensions (Quantity.swift). */
-fun scaleAmount(text: String, base: Int?, servings: Int): String {
+fun scaleAmount(raw: String, base: Int?, servings: Int): String {
+    val text = withoutNotes(raw)
     if (base == null || base <= 0 || base == servings) return text
     var normalized = text
     for ((glyph, fraction) in listOf(

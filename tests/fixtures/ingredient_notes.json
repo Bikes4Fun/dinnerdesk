@@ -1,0 +1,13 @@
+{
+  "about": "Parenthetical notes are ignored on every platform; a package size right after the amount is kept. 'stripped' is the quantity with notes dropped (server without_notes); 'expected' is what the apps show after scaling from base to servings.",
+  "cases": [
+    {"quantity": "1 1/2 lb (about 1 6oz fillet per person)", "base": 4, "servings": 4, "stripped": "1 1/2 lb", "expected": "1 1/2 lb"},
+    {"quantity": "1 1/2 lb (about 1 6oz fillet per person)", "base": 4, "servings": 8, "stripped": "1 1/2 lb", "expected": "3 lb"},
+    {"quantity": "1 ½ lb (about 4 fillets)", "base": 4, "servings": 2, "stripped": "1 ½ lb", "expected": "0.75 lb"},
+    {"quantity": "1 lb (16 oz)", "base": 2, "servings": 2, "stripped": "1 lb", "expected": "1 lb"},
+    {"quantity": "(optional) 2 tbsp", "base": 2, "servings": 4, "stripped": "2 tbsp", "expected": "4 tbsp"},
+    {"quantity": "1 (14 oz) can", "base": 4, "servings": 8, "stripped": "1 (14 oz) can", "expected": "2 (14 oz) can"},
+    {"quantity": "4 (4 oz) fillets", "base": 4, "servings": 4, "stripped": "4 (4 oz) fillets", "expected": "4 (4 oz) fillets"},
+    {"quantity": "2 cups", "base": 2, "servings": 3, "stripped": "2 cups", "expected": "3 cups"}
+  ]
+}
