@@ -16,6 +16,21 @@ const PAREN = /^\(\s*[\d\s./]+\s*(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)
 const UNIT =
   /^(?:fluid\s+ounces?|fl(?:uid)?\s+oz|tablespoons?|teaspoons?|pounds?|ounces?|cups?|tbsp|tsp|lbs?|oz|cloves?|heads?|pints?|bunches?|bunch|cans?|packages?|pkgs?|pkg|slices?)\b/i;
 
+const PACK_SIZE = /^\(\s*[\d./]+(?:\s+[\d./]+)*\s*(?:fl\s*oz|ounces?|oz|pounds?|lbs?|grams?|g|ml)\s*\)$/i;
+
+/** Text with parenthetical notes dropped, the same rule as the server's without_notes:
+ * "1 1/2 lb (about 1 6oz fillet per person)" is "1 1/2 lb". A package size right after the
+ * amount ("1 (14 oz) can") is kept. Shared cases: tests/fixtures/ingredient_notes.json. */
+export function withoutNotes(text) {
+  const s = text || "";
+  if (!s.includes("(")) return s;
+  return s
+    .replace(/\([^()]*\)/g, (m, at) => (PACK_SIZE.test(m) && /\d\s*$/.test(s.slice(0, at)) ? m : " "))
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,;])/g, "$1")
+    .replace(/^[\s,;]+|[\s,;]+$/g, "");
+}
+
 export function normalizeFractions(s) {
   let out = s || "";
   for (const [glyph, ascii] of Object.entries(FRACTIONS)) {
@@ -32,7 +47,7 @@ function take(re, rest, parts) {
 }
 
 export function parseIngLine(line) {
-  const t = normalizeFractions((line || "").replace(/\s+/g, " ").trim());
+  const t = normalizeFractions(withoutNotes((line || "").replace(/\s+/g, " ").trim()));
   if (!t) return null;
   if (/^\d+\s*%/.test(t)) return { quantity: "", name: t };
   const parts = [];
