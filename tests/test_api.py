@@ -2213,6 +2213,42 @@ def test_recipe_tags_page_shows_swept_suggestions(tmp_path, monkeypatch):
         assert "Orphan tag" not in page and "Good for kids / picky eaters" in page
 
 
+def test_recipe_tags_page_saves_tags_to_the_database(tmp_path):
+    with _client(tmp_path) as client:
+        recipe = client.get("/api/recipes").json()["recipes"][0]
+        rid = recipe["id"]
+        saved = client.post("/admin/recipe-tags", json={"recipes": [
+            {"id": rid, "tags": ["California American", " Spicy ", "spicy", ""]}]})
+        assert saved.status_code == 200
+        assert saved.json()["recipes"][str(rid)] == ["California American", "Spicy"]
+        assert sorted(client.get(f"/api/recipes/{rid}").json()["tags"]) == ["California American", "Spicy"]
+        # The page shows what's saved, and a later catalog sync keeps it over the recipe file.
+        assert '"tags": ["California American", "Spicy"]' in client.get("/admin/recipe-tags").text
+        from app.db.database import connect
+        conn = connect()
+        try:
+            flags = json.loads(conn.execute("SELECT provenance_json FROM recipes WHERE id = ?", (rid,)).fetchone()["provenance_json"])
+        finally:
+            conn.close()
+        assert flags["admin_tags_edited"] is True
+
+
+def test_recipe_tags_save_is_all_or_nothing(tmp_path):
+    with _client(tmp_path) as client:
+        rid = client.get("/api/recipes").json()["recipes"][0]["id"]
+        before = client.get(f"/api/recipes/{rid}").json()["tags"]
+        bad = client.post("/admin/recipe-tags", json={"recipes": [
+            {"id": rid, "tags": ["Thai"]}, {"id": 999999, "tags": ["Thai"]}]})
+        assert bad.status_code == 404
+        assert client.get(f"/api/recipes/{rid}").json()["tags"] == before
+        assert client.post("/admin/recipe-tags", json={"recipes": [{"id": rid}]}).status_code == 400
+
+
+def test_recipe_tags_save_is_admin_only(tmp_path):
+    with _client(tmp_path, admin=False) as client:
+        assert client.post("/admin/recipe-tags", json={"recipes": [{"id": 1, "tags": ["Thai"]}]}).status_code == 403
+
+
 def test_admin_review_pages_are_admin_only(tmp_path):
     with _client(tmp_path, admin=False) as client:
         for name in ("variant-review", "recipe-tags", "users", "inbox"):

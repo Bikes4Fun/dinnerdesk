@@ -33,6 +33,9 @@
   .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .savebar { display: flex; gap: 8px; align-items: center; margin-left: auto; }
   .savebar button { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .savebar button.secondary { background: var(--card); color: var(--ink); border-color: var(--line); }
+  .savebar button:disabled { opacity: .5; cursor: default; }
+  .savebar span.unsaved { color: var(--flag); font-weight: 600; }
   .savebar span { color: var(--muted); font-size: 12px; }
   .progress { font-size: 13px; color: var(--muted); }
   .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; }
@@ -87,7 +90,7 @@
     <a class="home" href="/settings/recipe-flags">← Admin Recipes</a>
     <h1>Recipe tags</h1>
     <span class="progress" id="progress"></span>
-    <div class="savebar"><span id="saved"></span><button id="export">Export tags</button></div>
+    <div class="savebar"><span id="saved" role="status"></span><button id="save" disabled>Save</button><button id="export" class="secondary">Export tags</button></div>
   </div>
   <div class="bar-row" style="margin-top:8px">
     <input id="search" type="search" placeholder="Search recipes or tags  ( / )" aria-label="Search">
@@ -108,7 +111,9 @@
     Dashed tags are proposed: <b>✓</b> keeps one, <b>×</b> removes it (click <b>↺</b> to bring it back). Click a tag's name to rename it.
     Add a tag by typing a dimension and a tag, then <kbd>Enter</kbd>. Aim for 1–2 cuisines and 3–8 tags per recipe.
     Click a recipe, then <kbd>J</kbd> / <kbd>K</kbd> to move and <kbd>R</kbd> to mark it reviewed.
-    Changes save in this browser as you go; <b>Export tags</b> writes them to a file.
+    Your picks stay in this browser until you click <b>Save</b>. Save changes each listed recipe's tags in the database,
+    for everyone: its current tags plus every tag here that isn't crossed out, proposed (dashed) ones included.
+    Crossing out a tag and saving removes it. Reviewed marks and notes stay in this browser; <b>Export tags</b> downloads them as a file.
   </p>
   <details class="panel" id="usage-panel"><summary>Tag usage</summary><div class="usage" id="usage"></div></details>
   <div id="list"></div>
@@ -152,10 +157,33 @@ DATA.recipes.forEach(r => entry(r.id));
 function persist() {
   mine.saved_at = new Date().toISOString();
   try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch (e) {}
-  document.getElementById("saved").textContent = "saved in this browser";
+  updateSaveState();
 }
 
 const live = tags => tags.filter(t => t.status !== "removed");
+const recipeById = id => DATA.recipes.find(x => x.id === id);
+const inDatabase = (r, tag) => r.tags.some(x => norm(x) === norm(tag));
+
+// What Save writes for a recipe: its tags in the database, minus any crossed out here, plus every
+// tag here that isn't crossed out (kept, added or still proposed).
+function finalTags(r) {
+  const e = mine.recipes[r.id];
+  const removed = new Set(e.tags.filter(t => t.status === "removed").map(t => norm(t.tag)));
+  const out = r.tags.filter(t => !removed.has(norm(t)));
+  for (const t of live(e.tags)) if (!out.some(x => norm(x) === norm(t.tag))) out.push(t.tag);
+  return out;
+}
+const tagKey = tags => [...new Set(tags.map(norm))].sort().join("\n");
+const unsaved = () => DATA.recipes.filter(r => tagKey(finalTags(r)) !== tagKey(r.tags));
+
+let saving = false;
+function updateSaveState(message) {
+  const n = unsaved().length, label = document.getElementById("saved"), button = document.getElementById("save");
+  button.disabled = saving || n === 0;
+  button.textContent = saving ? "Saving…" : n ? `Save ${n} recipe${n === 1 ? "" : "s"}` : "Saved";
+  label.className = n && !message ? "unsaved" : "";
+  label.textContent = message || (n ? "not saved to the database" : "all tags saved to the database");
+}
 function limitsOf(e) {
   const tags = live(e.tags), cuisines = tags.filter(t => isCuisine(t.dimension)).length;
   const warn = [];
@@ -191,6 +219,7 @@ function chip(t, i) {
 
 function card(r) {
   const e = mine.recipes[r.id], lim = limitsOf(e);
+  const other = r.tags.filter(t => !e.tags.some(x => norm(x.tag) === norm(t)));
   const groups = {};
   e.tags.forEach((t, i) => (groups[t.dimension] ||= []).push(chip(t, i)));
   const dims = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([d, chips]) => {
@@ -203,7 +232,7 @@ function card(r) {
     <div>
       <div class="head"><a class="name" href="/recipes/${r.id}" target="_blank" rel="noopener">${esc(r.name)}</a>
         <span class="meta">#${r.id}${r.minutes ? ` · ${r.minutes} min` : ""}</span></div>
-      ${r.tags.length ? `<div class="current"><span class="meta">Current tags</span> ${r.tags.map(t => `<span class="chip plain">${esc(t)}</span>`).join("")}</div>` : ""}
+      ${other.length ? `<div class="current"><span class="meta">Other saved tags</span> ${other.map(t => `<span class="chip plain">${esc(t)}</span>`).join("")}</div>` : ""}
       ${dims ? `<div class="dims">${dims}</div>` : `<p class="meta">No dimensional tags yet.</p>`}
       <div class="counts">${lim.count} tag${lim.count === 1 ? "" : "s"} · ${lim.cuisines} cuisine${lim.cuisines === 1 ? "" : "s"}
         ${lim.warn.length ? `<span class="warn">· ${esc(lim.warn.join(", "))}</span>` : ""}</div>
@@ -245,6 +274,7 @@ function updateProgress() {
   const pending = DATA.recipes.reduce((n, r) => n + mine.recipes[r.id].tags.filter(t => t.status === "pending").length, 0);
   document.getElementById("progress").textContent =
     `${done} of ${DATA.recipes.length} recipes reviewed · ${pending} proposed tag${pending === 1 ? "" : "s"} waiting`;
+  updateSaveState();
 }
 
 function render() {
@@ -288,12 +318,13 @@ list.addEventListener("click", ev => {
     case "keep": case "restore": t.status = "kept"; break;
     case "remove":
       // An admin-added tag just goes; a proposal stays crossed out so the export records the no.
-      if (t.source === "admin") e.tags.splice(Number(i), 1); else t.status = "removed";
+      // One already in the database is crossed out too, so Save removes it there.
+      if (t.source === "admin" && !inDatabase(recipeById(id), t.tag)) e.tags.splice(Number(i), 1); else t.status = "removed";
       break;
     case "rename": {
       const name = prompt(`Rename "${t.tag}" (${t.dimension})`, t.tag);
       if (name == null || !name.trim() || name.trim() === t.tag) return;
-      if (t.source === "admin") t.tag = name.trim();
+      if (t.source === "admin" && !inDatabase(recipeById(id), t.tag)) t.tag = name.trim();
       else { t.status = "removed"; e.tags.push({ dimension: t.dimension, tag: name.trim(), source: "admin", status: "kept", renamed_from: t.tag }); }
       break;
     }
@@ -371,6 +402,37 @@ document.getElementById("export").addEventListener("click", async () => {
   a.download = "recipe_tags_review.json"; document.body.append(a); a.click(); a.remove();
   document.getElementById("saved").textContent = "downloaded recipe_tags_review.json";
 });
+
+document.getElementById("save").addEventListener("click", async () => {
+  const todo = unsaved();
+  if (!todo.length) return;
+  const proposed = todo.reduce((n, r) => n + mine.recipes[r.id].tags.filter(t => t.status === "pending").length, 0);
+  const ask = `Save tags for ${todo.length} recipe${todo.length === 1 ? "" : "s"}? This changes them for everyone.` +
+    (proposed ? `\n\nIncludes ${proposed} proposed tag${proposed === 1 ? "" : "s"} you haven't kept yet.` : "");
+  if (!confirm(ask)) return;
+  saving = true; updateSaveState();
+  let done = 0;
+  try {
+    // In batches, so a long save shows progress and a failure keeps the batches already saved.
+    for (let i = 0; i < todo.length; i += 100) {
+      const batch = todo.slice(i, i + 100);
+      const res = await fetch("/admin/recipe-tags", {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipes: batch.map(r => ({ id: r.id, tags: finalTags(r) })) }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.detail?.message || out.message || `Save failed (${res.status})`);
+      for (const r of batch) r.tags = out.recipes[String(r.id)] || finalTags(r);
+      done += batch.length;
+      updateSaveState(`saved ${done} of ${todo.length}…`);
+    }
+    saving = false; render();
+    updateSaveState(`saved ${done} recipe${done === 1 ? "" : "s"} to the database`);
+  } catch (err) {
+    saving = false; render();
+    updateSaveState(`${err.message}. ${done} saved; click Save to retry the rest.`);
+  }
+});
+window.addEventListener("beforeunload", ev => { if (saving) { ev.preventDefault(); ev.returnValue = ""; } });
 
 refreshVocabulary();
 render();

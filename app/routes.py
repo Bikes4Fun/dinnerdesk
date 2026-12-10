@@ -1289,6 +1289,25 @@ def _copy_recipe(db: PgConnection, row, household_id: int) -> int:
     return new_id
 
 
+def set_catalog_tags(db: PgConnection, row, tags: list[str]) -> list[str]:
+    """Replace a catalog recipe's tags for everyone. Marks them edited in the app, so the next
+    catalog sync keeps these over the recipe file's tags. Returns the tags as saved."""
+    saved, seen = [], set()
+    for tag in tags:
+        tag = str(tag).strip()[:40]
+        if tag and tag.casefold() not in seen:
+            seen.add(tag.casefold())
+            saved.append(tag)
+    db.execute("DELETE FROM recipe_tags WHERE recipe_id = ?", (row["id"],))
+    for tag in saved:
+        db.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id, tag) VALUES (?, ?)", (row["id"], tag))
+    provenance = json.loads(row["provenance_json"] or "{}")
+    provenance["admin_tags_edited"] = True
+    db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
+               (json.dumps(provenance), now(), row["id"]))
+    return saved
+
+
 @router.patch("/recipes/{recipe_id}")
 def patch_recipe(
     recipe_id: int,
@@ -1324,13 +1343,7 @@ def patch_recipe(
                 db.execute("UPDATE recipes SET photo_path = ?, updated_at = ? WHERE id = ?", (photo, now(), recipe_id))
                 row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
             if body.tags is not None:
-                db.execute("DELETE FROM recipe_tags WHERE recipe_id = ?", (recipe_id,))
-                for tag in body.tags:
-                    if tag.strip():
-                        db.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id, tag) VALUES (?, ?)", (recipe_id, tag.strip()[:40]))
-                provenance = json.loads(row["provenance_json"] or "{}")
-                provenance["admin_tags_edited"] = True
-                db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?", (json.dumps(provenance), now(), recipe_id))
+                set_catalog_tags(db, row, body.tags)
                 row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
             if content_change:
                 _publish_catalog_content(db, recipe_id, household_id, body)
