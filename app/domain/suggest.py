@@ -50,6 +50,11 @@ class SuggestionWeights:
 
     approval_recovery: float = 2.0
 
+    # A meal declined this many times with no approval since isn't lowered for them. Each
+    # decline after that is.
+    free_declines: int = 2
+    repeat_decline_penalty: float = -3.0
+
     # Passed straight into score_recipe as a favorite. The suggester does not use this.
     # A heart goes through like_bonus instead.
     favorite_bonus: float = 1.6

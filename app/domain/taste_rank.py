@@ -7,6 +7,7 @@ picked greedily, and each pick updates the grocery pool before the next score.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 from app.perf import Laps
 
@@ -481,8 +482,6 @@ def _unasked_diet(recipe: dict, taste: Taste) -> bool:
 def _reason(reasons: list[str], text: str | None) -> None:
     if text and text not in reasons:
         reasons.append(text)
-    if text and text not in reasons:
-        reasons.append(text)
 
 
 def _adjust(recipe: dict, taste: Taste, aliases: dict[str, str], overrides: dict[str, str], skip: set[str],
@@ -707,25 +706,45 @@ def reasons_summary(reasons: list[list[str]]) -> str:
     return " · ".join(parts)
 
 
-# A declined plan's meals stay out of this many suggested plans after it.
-DECLINE_HOLD_PLANS = 3
+# A declined plan's meals stay out of suggestions for this many days.
+DECLINE_HOLD_DAYS = 7
 
 
-def held_back(history: list[dict], plans: int = DECLINE_HOLD_PLANS) -> set[int]:
-    """Meals from a declined plan, until that many suggested plans have come after it.
+def held_back(history: list[dict], days: int = DECLINE_HOLD_DAYS, now: datetime | None = None) -> set[int]:
+    """Meals from plans declined in the last `days` days, unless a later plan approved them.
 
     Declining says "not this week", not "we don't like these": it doesn't lower their rank.
-    A meal approved in a later plan is let back in.
+    Counted in days, not plans, so declining plan after plan can't use the hold up.
     """
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
     suggested = [h for h in history if h.get("suggested_recipe_ids")]
     held: set[int] = set()
     for i, plan in enumerate(suggested):
-        if plan.get("decision") != "decline" or len(suggested) - i - 1 >= plans:
+        if plan.get("decision") != "decline" or datetime.fromisoformat(plan.get("reviewed_at") or "1970-01-01T00:00:00+00:00") < cutoff:
             continue
-        later = suggested[i + 1:]
-        approved = {int(rid) for h in later if h.get("decision") == "approve" for rid in h["suggested_recipe_ids"]}
+        approved = {int(rid) for h in suggested[i + 1:] if h.get("decision") == "approve" for rid in h["suggested_recipe_ids"]}
         held |= {int(rid) for rid in plan["suggested_recipe_ids"]} - approved
     return held
+
+
+# A new plan may share at most half its meals with each of this many latest declined plans.
+RECENT_DECLINED_PLANS = 10
+
+
+def avoid_repeat_plans(ranked: list[dict], count: int, declined: list[set[int]]) -> list[dict]:
+    """ranked, reordered so its first `count` meals share no more than half with any declined plan.
+
+    Meals that would share more go after them in ranked order, so a small pool still fills a plan.
+    """
+    limit = (count - 1) // 2
+    fresh, rest = [], []
+    for meal in ranked:
+        ids = {m["id"] for m in fresh} | {meal["id"]}
+        if len(fresh) < count and all(len(ids & plan) <= limit for plan in declined):
+            fresh.append(meal)
+        else:
+            rest.append(meal)
+    return fresh + rest
 
 
 # Meals in this many of the latest suggested plans rank lower in the next one.
@@ -744,12 +763,24 @@ def recent_suggestions(history: list[dict], plans: int = RECENT_PLANS) -> dict[i
 def suggestion_penalties(
     history: list[dict], weights: SuggestionWeights = DEFAULT_WEIGHTS,
 ) -> dict[int, float]:
-    """Targeted swaps lower rank, more so in approved plans. A declined plan doesn't: see held_back."""
+    """Targeted swaps lower rank, more so in approved plans, and so does each decline of a meal
+    past the first few with no approval since. One decline doesn't: see held_back."""
     penalties: dict[int, float] = {}
+    declines: dict[int, int] = {}
+
+    def lower(rid: int, by: float) -> None:
+        penalties[rid] = max(-weights.context_penalty_cap, penalties.get(rid, 0.0) + by)
+
     for plan in history:
+        decision = plan.get("decision")
         for rid in {c["from"] for c in plan.get("changes", [])}:
-            penalties[int(rid)] = max(-weights.context_penalty_cap, penalties.get(int(rid), 0.0) + (weights.approved_swap_penalty if plan.get("decision") == "approve" else weights.swap_penalty))
-        if plan.get("decision") == "approve":
-            for rid in set(plan.get("suggested_recipe_ids", [])):
-                penalties[int(rid)] = min(0.0, penalties.get(int(rid), 0.0) + weights.approval_recovery)
+            lower(int(rid), weights.approved_swap_penalty if decision == "approve" else weights.swap_penalty)
+        for rid in {int(rid) for rid in plan.get("suggested_recipe_ids", [])}:
+            if decision == "approve":
+                declines.pop(rid, None)
+                penalties[rid] = min(0.0, penalties.get(rid, 0.0) + weights.approval_recovery)
+            elif decision == "decline":
+                declines[rid] = declines.get(rid, 0) + 1
+                if declines[rid] > weights.free_declines:
+                    lower(rid, weights.repeat_decline_penalty)
     return penalties

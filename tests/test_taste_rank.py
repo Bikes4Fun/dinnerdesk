@@ -352,27 +352,46 @@ def test_reasons_summary_singular_and_empty():
     assert reasons_summary([["already covered"], []]) == ""
 
 
-def test_declining_a_plan_does_not_lower_its_meals():
+def test_declining_lowers_a_meal_only_after_the_first_few_times():
     from app.domain.taste_rank import suggestion_penalties
     declined = {"decision": "decline", "suggested_recipe_ids": [1], "changes": []}
-    assert 1 not in suggestion_penalties([declined] * 3)
+    assert 1 not in suggestion_penalties([declined] * 2)
+    assert suggestion_penalties([declined] * 4)[1] < suggestion_penalties([declined] * 3)[1] < 0
+    approved = {"decision": "approve", "suggested_recipe_ids": [1], "changes": []}
+    assert suggestion_penalties([declined] * 3 + [approved])[1] > suggestion_penalties([declined] * 3)[1]
     changed = {"decision": "approve", "suggested_recipe_ids": [2], "changes": [{"from": 1, "to": 2}]}
     assert suggestion_penalties([changed])[1] < 0
-    approved = {"decision": "approve", "suggested_recipe_ids": [1], "changes": []}
     assert suggestion_penalties([changed, approved])[1] > suggestion_penalties([changed])[1]
 
 
-def test_declined_meals_sit_out_the_next_three_plans():
+def _declined(ids, days_ago=0):
+    from datetime import datetime, timedelta, timezone
+    when = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+    return {"decision": "decline", "suggested_recipe_ids": ids, "changes": [], "reviewed_at": when}
+
+
+def test_declined_meals_sit_out_for_a_week():
     from app.domain.taste_rank import held_back
-    declined = {"decision": "decline", "suggested_recipe_ids": [1, 2], "changes": []}
     later = {"suggested_recipe_ids": [3]}
-    assert held_back([declined]) == {1, 2}
-    assert held_back([declined, later, later]) == {1, 2}
-    assert held_back([declined, later, later, later]) == set()
-    # Plans made by hand aren't suggestions and don't count.
-    assert held_back([declined, {}, {}, {}]) == {1, 2}
+    assert held_back([_declined([1, 2])]) == {1, 2}
+    assert held_back([_declined([1, 2]), *[later] * 500]) == {1, 2}
+    assert held_back([_declined([1, 2], days_ago=8)]) == set()
+    # Plans made by hand aren't suggestions.
+    assert held_back([_declined([1, 2]), {}]) == {1, 2}
     approved = {"decision": "approve", "suggested_recipe_ids": [2]}
-    assert held_back([declined, approved]) == {1}
+    assert held_back([_declined([1, 2]), approved]) == {1}
+
+
+def test_a_plan_does_not_repeat_most_of_a_declined_one():
+    from app.domain.taste_rank import avoid_repeat_plans
+    ranked = [{"id": i} for i in (1, 2, 3, 4, 5, 6, 7, 8)]
+    ids = lambda rows: [m["id"] for m in rows[:4]]
+    assert ids(avoid_repeat_plans(ranked, 4, [])) == [1, 2, 3, 4]
+    # At most 1 of 4 shared with a declined plan.
+    assert ids(avoid_repeat_plans(ranked, 4, [{1, 2, 3, 4}])) == [1, 5, 6, 7]
+    # A pool too small to avoid it still fills the plan.
+    assert ids(avoid_repeat_plans(ranked[:4], 4, [{1, 2, 3, 4}])) == [1, 2, 3, 4]
+    assert avoid_repeat_plans(ranked, 1, [{1}])[0]['id'] == 2
 
 
 def test_a_held_back_meal_is_skipped_unless_nothing_else_fits():
@@ -508,11 +527,3 @@ def test_a_backup_pass_keeps_the_plans_familiar_cap():
     taste = learn([snap("a", swipes=[{"recipe_id": str(i), "liked": True} for i in (1, 2)])], recipes)
     alone = pick_meals(recipes, taste, set(), set(), {}, 3, allow_downvoted=True)
     assert any(row["familiar"] for row in alone)
-
-
-def test_held_back_only_checks_the_last_few_plans():
-    from app.domain.taste_rank import held_back
-    declined = {"decision": "decline", "suggested_recipe_ids": [1], "changes": []}
-    later = {"suggested_recipe_ids": [3]}
-    assert held_back([declined] + [later] * 500) == set()
-    assert held_back([later] * 500 + [declined, later]) == {1}
