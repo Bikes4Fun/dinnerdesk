@@ -296,6 +296,7 @@ open the existing recipe editor. The draft editor stores changes and uploads pri
 PostgreSQL. The source files stay intact and draft saves do not publish a recipe.
 Prioritize cooking adds a recipe to the Cook priority queue for cooking, review, and photos.
 Tag photos as good adds a recipe to the admin-only Photos good queue.
+Tag photos as bad adds a recipe to the admin-only Bad photos queue. Good and bad clear each other.
 Recipe management shows an optional, private Admin notes field. Tags, visibility changes
 and Kitchen-tested save the typed note together with the action. The same note appears in
 the matching recipe queues and can be saved on its own.
