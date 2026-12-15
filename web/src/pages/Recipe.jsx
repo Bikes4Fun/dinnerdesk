@@ -612,8 +612,14 @@ export function Recipe({ id }) {
                     title="Prioritize cooking, reviewing, and photographing this recipe">
                     {recipe.cook_priority ? "Remove cook priority" : "Prioritize cooking"}
                   </button>
-                  <button type="button" onClick={() => updateWorkflow({ photos_good: !recipe.photos_good })}>
+                  {/* Good and bad photos are opposites: tagging one clears the other. */}
+                  <button type="button" onClick={() => updateWorkflow(recipe.photos_good
+                    ? { photos_good: false } : { photos_good: true, photos_bad: false })}>
                     {recipe.photos_good ? "Remove Photos good tag" : "Tag photos as good"}
+                  </button>
+                  <button type="button" onClick={() => updateWorkflow(recipe.photos_bad
+                    ? { photos_bad: false } : { photos_bad: true, photos_good: false })}>
+                    {recipe.photos_bad ? "Remove Bad photos tag" : "Tag photos as bad"}
                   </button>
                   {recipe.catalog && visibilityActions()}
                   <button type="button" onClick={() => updateWorkflow({ delete_requested: !recipe.delete_requested })}>

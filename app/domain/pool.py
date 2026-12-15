@@ -68,7 +68,10 @@ def build_pool(recipes: list[dict], hard: list[list[str]], soft: list[list[str]]
         tags = set(r.get("tags") or [])
         if (tags & skip_tags and not tags & MEAL_TAGS) or not r.get("ingredients"):
             continue
-        meal = {k: r[k] for k in ("id", "keys", "name", "ingredients", "tags", "cooking_minutes") if k in r}
+        meal = {k: r[k] for k in (
+            "id", "keys", "name", "ingredients", "tags", "cooking_minutes",
+            "reviewed", "photos_good", "own_photo",
+        ) if k in r}
         (backup_meals if r["id"] in backup else meals).append(meal)
     digest = hashlib.sha256(json.dumps([meals, backup_meals], sort_keys=True).encode()).hexdigest()
     return Pool(frozenset(allowed), frozenset(demoted), frozenset(variants), tuple(meals), tuple(backup_meals), digest)

@@ -1,4 +1,6 @@
-from app.domain.suggest import DEFAULT_WEIGHTS, SuggestionWeights, pick_suggestions, score_recipe, shop_set
+from app.domain.suggest import (
+    DEFAULT_WEIGHTS, SuggestionWeights, editorial_bonus, pick_suggestions, score_recipe, shop_set,
+)
 
 
 def test_shop_set_drops_staples():
@@ -196,3 +198,31 @@ def test_reuse_reason_names_the_plan():
     score, reasons = score_recipe({"rice"}, set(), {"rice"}, False, False)
     assert score > 0
     assert "shares 1 with this plan" in reasons
+
+
+def test_a_dinnerdesk_mark_beats_an_unmarked_meal():
+    recipes = [
+        {"id": 1, "name": "Rice bowl", "ingredients": ["rice"], "tags": []},
+        {"id": 2, "name": "Quinoa bowl", "ingredients": ["quinoa"], "tags": [], "reviewed": True},
+    ]
+    picked = pick_suggestions(recipes, set(), set(), set(), {}, want=1)
+    assert picked[0]["id"] == 2
+    assert "kitchen-tested" in picked[0]["reasons"]
+
+
+def test_a_full_pantry_match_beats_every_dinnerdesk_mark():
+    recipes = [
+        {"id": 1, "name": "Chicken rice", "ingredients": ["chicken breast", "rice"], "tags": []},
+        {
+            "id": 2, "name": "Salmon", "ingredients": ["salmon", "asparagus"],
+            "tags": ["popular"], "reviewed": True, "own_photo": True, "photos_good": True,
+        },
+    ]
+    picked = pick_suggestions(
+        recipes, pantry={"chicken breast", "rice"}, plan_ings=set(), favorites=set(), aliases={}, want=1,
+    )
+    assert picked[0]["id"] == 1
+    score, marks = editorial_bonus(recipes[1])
+    assert len(marks) == 4
+    assert score < DEFAULT_WEIGHTS.pantry_bonus
+    assert score < DEFAULT_WEIGHTS.like_bonus

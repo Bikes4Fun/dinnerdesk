@@ -52,6 +52,7 @@ class RecipeWorkflowPut(BaseModel):
     to_edit: bool | None = None
     cook_priority: bool | None = None
     photos_good: bool | None = None
+    photos_bad: bool | None = None
     delete_requested: bool | None = None
     dev_notes: str | None = Field(default=None, max_length=8000)
 

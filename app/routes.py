@@ -58,7 +58,7 @@ from app.domain.pool import Pool, build_pool, filters_key
 from app.domain.search import filter_item_matches, hard_tokens, search_grocery_names, tokens as search_tokens
 from app.domain.suggest import familiar_cap, norm_pantry
 from app.domain.taste_rank import (
-    held_back, learn, pick_meals, promote, reasons_summary, recent_suggestions, suggestion_note, suggestion_penalties,
+    RECENT_DECLINED_PLANS, avoid_repeat_plans, held_back, learn, pick_meals, promote, reasons_summary, recent_suggestions, suggestion_note, suggestion_penalties,
 )
 from app.taste_lab import SKIP as TASTE_SKIP
 from app.taste_lab import archive_id, household_filters, snapshots_for_accounts
@@ -1289,6 +1289,25 @@ def _copy_recipe(db: PgConnection, row, household_id: int) -> int:
     return new_id
 
 
+def set_catalog_tags(db: PgConnection, row, tags: list[str]) -> list[str]:
+    """Replace a catalog recipe's tags for everyone. Marks them edited in the app, so the next
+    catalog sync keeps these over the recipe file's tags. Returns the tags as saved."""
+    saved, seen = [], set()
+    for tag in tags:
+        tag = str(tag).strip()[:40]
+        if tag and tag.casefold() not in seen:
+            seen.add(tag.casefold())
+            saved.append(tag)
+    db.execute("DELETE FROM recipe_tags WHERE recipe_id = ?", (row["id"],))
+    for tag in saved:
+        db.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id, tag) VALUES (?, ?)", (row["id"], tag))
+    provenance = json.loads(row["provenance_json"] or "{}")
+    provenance["admin_tags_edited"] = True
+    db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?",
+               (json.dumps(provenance), now(), row["id"]))
+    return saved
+
+
 @router.patch("/recipes/{recipe_id}")
 def patch_recipe(
     recipe_id: int,
@@ -1324,13 +1343,7 @@ def patch_recipe(
                 db.execute("UPDATE recipes SET photo_path = ?, updated_at = ? WHERE id = ?", (photo, now(), recipe_id))
                 row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
             if body.tags is not None:
-                db.execute("DELETE FROM recipe_tags WHERE recipe_id = ?", (recipe_id,))
-                for tag in body.tags:
-                    if tag.strip():
-                        db.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id, tag) VALUES (?, ?)", (recipe_id, tag.strip()[:40]))
-                provenance = json.loads(row["provenance_json"] or "{}")
-                provenance["admin_tags_edited"] = True
-                db.execute("UPDATE recipes SET provenance_json = ?, updated_at = ? WHERE id = ?", (json.dumps(provenance), now(), recipe_id))
+                set_catalog_tags(db, row, body.tags)
                 row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
             if content_change:
                 _publish_catalog_content(db, recipe_id, household_id, body)
@@ -3245,7 +3258,7 @@ def get_flagged_recipes(
     _attach_catalog_recipe_ids(db, [{"recipes": rows}])
     if check_measurements:
         rows.extend(PublicIngredients(db).quantity_review_flags(db))
-    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "hidden": [],
+    queues = {"to_edit": [], "cook_priority": [], "photos_good": [], "photos_bad": [], "hidden": [],
               "coming_soon": [], "delete_requested": []}
     for recipe in db.execute(
         "SELECT id, name, household_id, provenance_json, dev_notes FROM recipes "
@@ -3255,7 +3268,7 @@ def get_flagged_recipes(
         item = {"id": recipe["id"], "name": recipe["name"], "catalog": recipe["household_id"] is None,
                 "dev_notes": recipe["dev_notes"]}
         for queue, field in (("to_edit", "to_edit"), ("cook_priority", "cook_priority"),
-                             ("photos_good", "photos_good"), ("hidden", "retired"),
+                             ("photos_good", "photos_good"), ("photos_bad", "photos_bad"), ("hidden", "retired"),
                              ("coming_soon", "manual_coming_soon"), ("delete_requested", "delete_requested")):
             if provenance.get(field) is True and (queue not in ("hidden", "coming_soon") or item["catalog"]):
                 queues[queue].append(item)
@@ -3450,11 +3463,17 @@ def _household_pool(db: PgConnection, household_id: int, diets: list, allergens:
     return pool, False
 
 
+def _own_photo(photo_path: str | None, gallery: list[str]) -> bool:
+    """True when Dinner Desk uploaded a photo or took one of this recipe as cooked."""
+    return any(is_uploaded_photo(path) or photo_is_tested(path) for path in [photo_path or "", *gallery])
+
+
 def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
     """Every recipe this household can see, with what build_pool needs to sort it."""
     public_sql, public_args = public_recipe_sql("r")
     rows = db.execute(
         f"""SELECT r.id, r.name, r.slug, r.source_url, r.household_id, r.provenance_json,
+                   r.photo_path,
                    COALESCE(NULLIF(e.name, ''), r.name) AS display_name,
                    COALESCE(e.cooking_minutes, r.cooking_minutes) AS minutes,
                    e.ingredients_json AS edited_ingredients,
@@ -3492,6 +3511,13 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
     ):
         ings_by.setdefault(int(item["recipe_id"]), []).append(item["canonical_name"])
 
+    gallery: dict[int, list[str]] = {}
+    for photo in db.execute(
+        f"SELECT recipe_id, path FROM recipe_photo_gallery WHERE recipe_id IN ({marks})",
+        rid_list,
+    ):
+        gallery.setdefault(int(photo["recipe_id"]), []).append(photo["path"])
+
     recipes = []
     for row in rows:
         rid = int(row["id"])
@@ -3501,6 +3527,7 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
             keys.append(key)
         # Filters check this kitchen's edited ingredient list when it has one.
         edited = [i.get("name") or "" for i in json.loads(row["edited_ingredients"] or "[]")]
+        flags = json.loads(row["provenance_json"] or "{}")
         recipes.append(
             {
                 "id": rid,
@@ -3513,7 +3540,10 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
                 "cooking_minutes": row["minutes"],
                 "own": row["household_id"] == household_id,
                 "hidden": bool(row["hidden"]),
-                "variant_of": json.loads(row["provenance_json"] or "{}").get("variant_of") or None,
+                "variant_of": flags.get("variant_of") or None,
+                "reviewed": flags.get("reviewed") is True,
+                "photos_good": flags.get("photos_good") is True,
+                "own_photo": _own_photo(row["photo_path"], gallery.get(rid, [])),
             }
         )
     return recipes
@@ -3787,6 +3817,13 @@ def _keep_familiar_share(ranked: list[dict], count: int) -> list[dict]:
     return [m for m in ranked if m["id"] in chosen]
 
 
+def _recent_declined(db: PgConnection, household_id: int) -> list[set[int]]:
+    """The meals of this household's latest declined plans, one set each."""
+    return [{int(i) for i in json.loads(row["suggestion_json"] or "{}").get("suggested_recipe_ids", [])}
+            for row in db.execute("SELECT suggestion_json FROM plans WHERE household_id = ? AND status = 'declined' ORDER BY id DESC LIMIT ?",
+                                  (household_id, RECENT_DECLINED_PLANS))]
+
+
 def _rank_proposal(db: PgConnection, household_id: int, count: int, kept: set[int], current_ids: set[int],
                    plan_id: int | None = None) -> tuple[list[dict], str, dict, dict | None, str, list[dict]]:
     """count fresh meals next to the kept ones: picked, note, reasons, context, stamp and spares.
@@ -3804,6 +3841,7 @@ def _rank_proposal(db: PgConnection, household_id: int, count: int, kept: set[in
     available = [m for m in candidates if m["id"] not in kept]
     # Prefer a fresh proposal; retain eligible familiar meals if the catalog is small.
     available.sort(key=lambda meal: meal["id"] in current_ids)
+    available = avoid_repeat_plans(available, count, _recent_declined(db, household_id))
     # Moving this week's meals back can move meals the household knows forward.
     picked = _keep_familiar_share(available, count)
     # Keep reasons and the note to the meals actually picked.
