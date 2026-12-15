@@ -510,6 +510,17 @@ def test_a_backup_pass_keeps_the_plans_familiar_cap():
     assert any(row["familiar"] for row in alone)
 
 
+def test_a_liked_meal_beats_every_dinnerdesk_mark():
+    liked = meal(1, "Tacos", ["beef", "tortilla"], ["a"])
+    marked = meal(2, "Soup", ["carrot", "broth"], tags=["popular"])
+    marked.update(reviewed=True, own_photo=True, photos_good=True)
+    recipes = [liked, marked]
+    taste = learn([snap("1", [{"recipe_id": "a", "liked": True}])], recipes)
+    picked = pick(recipes, taste)
+    assert picked[0]["id"] == 1
+    assert "you liked this" in picked[0]["reasons"]
+
+
 def test_held_back_only_checks_the_last_few_plans():
     from app.domain.taste_rank import held_back
     declined = {"decision": "decline", "suggested_recipe_ids": [1], "changes": []}

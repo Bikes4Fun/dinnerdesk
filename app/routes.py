@@ -3463,11 +3463,17 @@ def _household_pool(db: PgConnection, household_id: int, diets: list, allergens:
     return pool, False
 
 
+def _own_photo(photo_path: str | None, gallery: list[str]) -> bool:
+    """True when Dinner Desk uploaded a photo or took one of this recipe as cooked."""
+    return any(is_uploaded_photo(path) or photo_is_tested(path) for path in [photo_path or "", *gallery])
+
+
 def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
     """Every recipe this household can see, with what build_pool needs to sort it."""
     public_sql, public_args = public_recipe_sql("r")
     rows = db.execute(
         f"""SELECT r.id, r.name, r.slug, r.source_url, r.household_id, r.provenance_json,
+                   r.photo_path,
                    COALESCE(NULLIF(e.name, ''), r.name) AS display_name,
                    COALESCE(e.cooking_minutes, r.cooking_minutes) AS minutes,
                    e.ingredients_json AS edited_ingredients,
@@ -3505,6 +3511,13 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
     ):
         ings_by.setdefault(int(item["recipe_id"]), []).append(item["canonical_name"])
 
+    gallery: dict[int, list[str]] = {}
+    for photo in db.execute(
+        f"SELECT recipe_id, path FROM recipe_photo_gallery WHERE recipe_id IN ({marks})",
+        rid_list,
+    ):
+        gallery.setdefault(int(photo["recipe_id"]), []).append(photo["path"])
+
     recipes = []
     for row in rows:
         rid = int(row["id"])
@@ -3514,6 +3527,7 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
             keys.append(key)
         # Filters check this kitchen's edited ingredient list when it has one.
         edited = [i.get("name") or "" for i in json.loads(row["edited_ingredients"] or "[]")]
+        flags = json.loads(row["provenance_json"] or "{}")
         recipes.append(
             {
                 "id": rid,
@@ -3526,7 +3540,10 @@ def _load_household_recipes(db: PgConnection, household_id: int) -> list[dict]:
                 "cooking_minutes": row["minutes"],
                 "own": row["household_id"] == household_id,
                 "hidden": bool(row["hidden"]),
-                "variant_of": json.loads(row["provenance_json"] or "{}").get("variant_of") or None,
+                "variant_of": flags.get("variant_of") or None,
+                "reviewed": flags.get("reviewed") is True,
+                "photos_good": flags.get("photos_good") is True,
+                "own_photo": _own_photo(row["photo_path"], gallery.get(rid, [])),
             }
         )
     return recipes

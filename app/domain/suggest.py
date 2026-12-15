@@ -54,8 +54,16 @@ class SuggestionWeights:
     # A heart goes through like_bonus instead.
     favorite_bonus: float = 1.6
 
-    # Recipe is tagged popular.
+    # score_recipe still adds this when popular=True. Plan picks do not: the popular
+    # tag is one Dinner Desk mark, counted by editorial_bonus so it is not added twice.
     popular_bonus: float = 1.35
+
+    # Dinner Desk marks: popular, kitchen-tested, a photo we added, or a photo tagged
+    # good. The first mark lifts a recipe above ones with none of these. Each further
+    # mark adds editorial_step. The total stays under a full pantry match and under a
+    # direct like, so a better preference match still wins.
+    editorial_bonus: float = 2.0
+    editorial_step: float = 0.15
 
     like_weight: float = 1.0
 
@@ -244,6 +252,35 @@ def score_recipe(
     return (score, reasons)
 
 
+def editorial_marks(recipe: dict) -> list[str]:
+    """Dinner Desk marks that should surface a recipe ahead of unreviewed ones."""
+    marks = []
+    if "popular" in (recipe.get("tags") or []):
+        marks.append("popular")
+    if recipe.get("reviewed"):
+        marks.append("kitchen-tested")
+    if recipe.get("own_photo"):
+        marks.append("our photo")
+    if recipe.get("photos_good"):
+        marks.append("good photo")
+    return marks
+
+
+def editorial_bonus(
+    recipe: dict, weights: SuggestionWeights = DEFAULT_WEIGHTS,
+) -> tuple[float, list[str]]:
+    """Bonus for Dinner Desk marks. Zero when the recipe has none.
+
+    One mark is editorial_bonus. Each extra mark adds editorial_step. A household's
+    own like, or a meal that fits their pantry, still scores higher than every mark
+    together.
+    """
+    marks = editorial_marks(recipe)
+    if not marks:
+        return 0.0, []
+    return weights.editorial_bonus + weights.editorial_step * (len(marks) - 1), marks
+
+
 def pick_suggestions(
     recipes: list[dict],
     pantry: set[str],
@@ -320,13 +357,13 @@ def pick_suggestions(
             rec = id_to_rec[rid]
             favorited = rec["id"] in favorites
             on_try = rec["id"] in trying
-            popular = "popular" in (rec.get("tags") or [])
-            score, reasons = score_recipe(shop, pantry, pool, favorited, popular, on_try, weights)
-            score += bonus
+            score, reasons = score_recipe(shop, pantry, pool, favorited, False, on_try, weights)
+            marked, mark_reasons = editorial_bonus(rec, weights)
+            score += marked + bonus
             repeats = sum(used_kinds.get(kind, 0) for kind in kinds)
             if repeats:
                 score += weights.same_kind_penalty * repeats
-            reasons = extra + reasons
+            reasons = extra + reasons + mark_reasons
             key = (score, 1 if on_try else 0, 1 if favorited else 0, -len(shop))
             if best_id is None or key > best_key:
                 best_id = rid
