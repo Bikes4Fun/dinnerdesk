@@ -14,6 +14,7 @@ struct AuthStatus {
   let authenticated: Bool
   var email: String? = nil
   var householdId: Int? = 1
+  var privacyAgreed: Bool? = nil
 }
 // Stand-ins for the app types Session talks to.
 final class WatchConnectivityManager {
