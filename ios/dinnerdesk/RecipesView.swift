@@ -638,6 +638,7 @@ struct RecipeDetailView: View {
               }
             }
           }
+          .containerRelativeFrame(.horizontal)
           .padding(.bottom, 24)
         }
         .coordinateSpace(name: "recipe-scroll")
@@ -834,20 +835,17 @@ struct RecipeDetailView: View {
   }
 
   private func metaRow(_ recipe: RecipeDetail) -> some View {
-    HStack(spacing: 12) {
+    RecipeMetadata {
       if recipe.cookingMinutes != nil {
         HStack(spacing: 4) {
           Image(systemName: "clock").font(.caption).foregroundStyle(Theme.muted)
           cookTime(recipe).foregroundStyle(Theme.ink)
         }
       }
-      servingAdjuster
-      Spacer(minLength: 8)
-      if recipe.reviewed {
-        ReviewedBadge(detail: true)
-          .fixedSize()
-          .layoutPriority(1)
-      }
+    } servings: {
+      servingAdjuster.fixedSize()
+    } badge: {
+      if recipe.reviewed { ReviewedBadge(detail: true) }
     }
   }
 
@@ -959,6 +957,37 @@ struct RecipeDetailView: View {
     if added != removing {
       planNotice = removing ? Copy.text("ui.removed.from.this.plan") : Copy.text("ui.added.to.this.plan")
     } else { error = store.error }
+  }
+}
+
+// Measure the full controls before compressing the serving count or widening the page.
+private struct RecipeMetadata<Time: View, Servings: View, Badge: View>: View {
+  @ViewBuilder let time: Time
+  @ViewBuilder let servings: Servings
+  @ViewBuilder let badge: Badge
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        time
+        servings
+        Spacer(minLength: 0)
+        badge
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 12) {
+          time
+          servings
+        }
+        badge
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        time
+        servings
+        badge
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
