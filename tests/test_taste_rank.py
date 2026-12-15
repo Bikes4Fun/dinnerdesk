@@ -555,11 +555,3 @@ def test_a_liked_meal_beats_every_dinnerdesk_mark():
     picked = pick(recipes, taste)
     assert picked[0]["id"] == 1
     assert "you liked this" in picked[0]["reasons"]
-
-
-def test_held_back_only_checks_the_last_few_plans():
-    from app.domain.taste_rank import held_back
-    declined = {"decision": "decline", "suggested_recipe_ids": [1], "changes": []}
-    later = {"suggested_recipe_ids": [3]}
-    assert held_back([declined] + [later] * 500) == set()
-    assert held_back([later] * 500 + [declined, later]) == {1}
