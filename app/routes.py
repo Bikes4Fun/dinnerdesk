@@ -58,7 +58,7 @@ from app.domain.pool import Pool, build_pool, filters_key
 from app.domain.search import filter_item_matches, hard_tokens, search_grocery_names, tokens as search_tokens
 from app.domain.suggest import familiar_cap, norm_pantry
 from app.domain.taste_rank import (
-    held_back, learn, pick_meals, promote, reasons_summary, recent_suggestions, suggestion_note, suggestion_penalties,
+    RECENT_DECLINED_PLANS, avoid_repeat_plans, held_back, learn, pick_meals, promote, reasons_summary, recent_suggestions, suggestion_note, suggestion_penalties,
 )
 from app.taste_lab import SKIP as TASTE_SKIP
 from app.taste_lab import archive_id, household_filters, snapshots_for_accounts
@@ -3817,6 +3817,13 @@ def _keep_familiar_share(ranked: list[dict], count: int) -> list[dict]:
     return [m for m in ranked if m["id"] in chosen]
 
 
+def _recent_declined(db: PgConnection, household_id: int) -> list[set[int]]:
+    """The meals of this household's latest declined plans, one set each."""
+    return [{int(i) for i in json.loads(row["suggestion_json"] or "{}").get("suggested_recipe_ids", [])}
+            for row in db.execute("SELECT suggestion_json FROM plans WHERE household_id = ? AND status = 'declined' ORDER BY id DESC LIMIT ?",
+                                  (household_id, RECENT_DECLINED_PLANS))]
+
+
 def _rank_proposal(db: PgConnection, household_id: int, count: int, kept: set[int], current_ids: set[int],
                    plan_id: int | None = None) -> tuple[list[dict], str, dict, dict | None, str, list[dict]]:
     """count fresh meals next to the kept ones: picked, note, reasons, context, stamp and spares.
@@ -3834,6 +3841,7 @@ def _rank_proposal(db: PgConnection, household_id: int, count: int, kept: set[in
     available = [m for m in candidates if m["id"] not in kept]
     # Prefer a fresh proposal; retain eligible familiar meals if the catalog is small.
     available.sort(key=lambda meal: meal["id"] in current_ids)
+    available = avoid_repeat_plans(available, count, _recent_declined(db, household_id))
     # Moving this week's meals back can move meals the household knows forward.
     picked = _keep_familiar_share(available, count)
     # Keep reasons and the note to the meals actually picked.
