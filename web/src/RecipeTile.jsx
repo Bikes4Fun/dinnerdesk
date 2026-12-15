@@ -279,7 +279,7 @@ export function RecipeTile({
       )}
       {showYourSelection && (
         <p className="recipe-tile-meta-line">
-          {yourSelection ? "Your selection" : null}
+          {yourSelection ? Copy.text("ui.your.selection") : null}
         </p>
       )}
       {showSchedule && (

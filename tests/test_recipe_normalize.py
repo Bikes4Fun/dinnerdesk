@@ -62,3 +62,16 @@ def test_recipes_already_in_shape_are_untouched():
     assert out is recipe and notes == []
     once = normalize_recipe(_myplate())[0]
     assert normalize_recipe(once) == (once, [])
+
+
+def test_notes_in_parentheses_are_dropped_from_ingredients():
+    data = {"ingredients": [
+        {"quantity": "1 1/2 lb (about 1 6oz fillet per person)", "name": "salmon fillet"},
+        {"quantity": "1 1/2 lb", "name": "salmon fillet (about 1 6oz fillet per person)"},
+        {"quantity": "1 (14 oz) can", "name": "diced tomatoes"},
+    ]}
+    out, notes = normalize_recipe(data)
+    assert [(i["quantity"], i["name"]) for i in out["ingredients"]] == [
+        ("1 1/2 lb", "salmon fillet"), ("1 1/2 lb", "salmon fillet"), ("1 (14 oz) can", "diced tomatoes")]
+    assert notes
+    assert normalize_recipe(out) == (out, [])

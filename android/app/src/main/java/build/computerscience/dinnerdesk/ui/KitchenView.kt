@@ -257,9 +257,12 @@ fun HiddenRecipesView() {
             if (loaded && recipes.isEmpty()) Text(Copy.text("ui.nothing.hidden"), style = Theme.body, color = Theme.muted, modifier = Modifier.padding(horizontal = 20.dp))
             for (recipe in recipes) {
                 ListRow(chevron = false) {
-                    Row(Modifier.weight(1f).clickable { nav.push(Route.Recipe(recipe.id)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RecipePhoto(recipe.photoPath, corner = 10.dp)
-                        Text(recipe.name, style = Theme.rowTitle, color = Theme.ink, maxLines = 2)
+                    Box(Modifier.weight(1f)) {
+                        RecipeTile(
+                            name = recipe.name, photoPath = recipe.photoPath, minutes = recipe.cookingMinutes,
+                            meta = RecipeTileMeta(placement = RecipeTileMeta.Placement.Beside),
+                            onOpen = { nav.push(Route.Recipe(recipe.id)) },
+                        )
                     }
                     Text(
                         "Unhide", style = Theme.action, color = Theme.ink,

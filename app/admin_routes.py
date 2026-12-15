@@ -1,8 +1,9 @@
 """Admin review pages: plain HTML with the data filled in on the server. Admins only.
 
 Each page in app/admin_pages has `/*DATA*/null` where its data goes. The Inbox and Users pages
-save changes on the server; on the review pages (recipe tags, similar recipes) notes save in that
-browser, and the page's Export button downloads them.
+save changes on the server. The recipe tags page keeps its review (proposals, reviewed, notes) in
+that browser and saves tags to the database with its Save button; Export downloads the review.
+The similar recipes page saves in that browser only.
 """
 import json
 from pathlib import Path
@@ -15,12 +16,12 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app import auth
 from app.assets import catalog_dir
-from app.db.database import PgConnection, now
+from app.db.database import PgConnection, now, transaction
 from app.deps import AdminDep, DbDep
 from app.domain.recipe_photos import usable_photo
 from app.domain.report_options import ReportCatalog
 from app.domain.taste_rank import learn
-from app.routes import _app_versions
+from app.routes import _app_versions, set_catalog_tags
 from app.mailer import mail_ready, reset_link, send_reset_email, send_verify_email, verify_link
 
 router = APIRouter()
@@ -402,6 +403,27 @@ def user_action(user_id: int, action: str, body: dict, admin=AdminDep, db: PgCon
         raise HTTPException(400, {"error": "auth", "detail": "not_found", "message": USER_ERRORS["not_found"]})
     auth.log_admin_action(db, admin, user_id, action, LOG_TEXT[action](body))
     return {"ok": True}
+
+
+@router.post("/admin/recipe-tags")
+def save_recipe_tags(body: dict, _admin=AdminDep, db: PgConnection = DbDep):
+    """Save tags from the recipe tags page: {"recipes": [{"id": 12, "tags": ["Thai", ...]}]}.
+    Each listed catalog recipe's tags are replaced for everyone. All or nothing."""
+    items = body.get("recipes")
+    if not isinstance(items, list) or not all(
+        isinstance(i, dict) and isinstance(i.get("id"), int) and isinstance(i.get("tags"), list) for i in items
+    ):
+        raise HTTPException(400, {"error": "bad_request", "detail": "recipes",
+                                  "message": "Send recipes as a list of {id, tags}."})
+    saved = {}
+    with transaction(db):
+        for item in items:
+            row = db.execute("SELECT * FROM recipes WHERE id = ? AND household_id IS NULL", (item["id"],)).fetchone()
+            if not row:
+                raise HTTPException(404, {"error": "not_found", "detail": "recipe",
+                                          "message": f"Recipe {item['id']} is not in the catalog."})
+            saved[str(row["id"])] = set_catalog_tags(db, row, item["tags"])
+    return {"ok": True, "recipes": saved}
 
 
 @router.get("/admin/{name}", response_class=HTMLResponse)

@@ -291,63 +291,37 @@ fun RecipeGridPage(title: String, recipes: List<RecipeSummary>) {
     }
 }
 
-/** Temporary name until Recipes migrates to shared `RecipeTile` in RecipeTile.kt. */
-@OptIn(ExperimentalFoundationApi::class)
+/** Recipes browse tile: the shared `RecipeTile` plus this screen's buttons and menu. */
 @Composable
 fun BrowseRecipeTile(recipe: RecipeSummary) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    val onWeek = store.onWeek(recipe.id)
     if (recipe.comingSoon) {
-        // Our photo is in but the steps aren't written yet: dimmed, labelled, not clickable.
-        Column(Modifier.fillMaxWidth().semantics {
+        Box(Modifier.semantics {
             contentDescription = listOfNotNull(recipe.name, Copy.text("ui.coming.soon"),
                 if (recipe.reviewed) Copy.text("recipe.reviewed.description") else null).joinToString(", ")
-        },
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxSize().alpha(0.55f)) { RecipePhoto(recipe.photoPath, fill = true, corner = 12.dp) }
-                Text(Copy.text("ui.coming.soon"), style = Theme.body, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-            RecipeCardName(recipe.name, lineLimit = 3, reservesSpace = true)
-            RecipeStatusLine(recipe.cookingMinutes, recipe.reviewed)
+        }) {
+            RecipeTile(name = recipe.name, photoPath = recipe.photoPath, comingSoon = true,
+                minutes = recipe.cookingMinutes, reviewed = recipe.reviewed)
         }
         return
     }
-    val store = LocalStore.current
-    val nav = LocalNav.current
-    var menu by remember { mutableStateOf(false) }
-    val onWeek = store.onWeek(recipe.id)
-    Box {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .combinedClickable(onClick = { nav.push(Route.Recipe(recipe.id)) }, onLongClick = { menu = true }),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
-                RecipePhoto(recipe.photoPath, fill = true, corner = 12.dp)
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp).clip(CircleShape)
-                        .clickable { store.launch { toggleWeek(recipe) } }
-                        .semantics { contentDescription = if (onWeek) Copy.text("ui.remove.from.this.plan") else Copy.text("ui.add.to.this.plan") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(26.dp).background(Color.White, CircleShape))
-                    Icon(
-                        if (onWeek) Icons.Filled.CheckCircle else Icons.Filled.AddCircle, null,
-                        tint = if (onWeek) Theme.accent else Color.Black.copy(alpha = 0.35f), modifier = Modifier.size(34.dp),
-                    )
-                }
-            }
-            RecipeCardName(recipe.name, lineLimit = 3, reservesSpace = true)
-            RecipeStatusLine(recipe.cookingMinutes, recipe.reviewed)
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface) {
-            DropdownMenuItem({ Text(if (recipe.favorited) "Unfavorite" else "Favorite", style = Theme.body) }, { menu = false; store.launch { toggleFavorite(recipe) } })
-            DropdownMenuItem({ Text(if (onWeek) Copy.text("ui.remove.from.plan") else Copy.text("ui.add.to.plan"), style = Theme.body) }, { menu = false; store.launch { toggleWeek(recipe) } })
-            DropdownMenuItem({ Text(if (recipe.toTry) Copy.text("ui.remove.from.to.try") else Copy.text("ui.to.try.2"), style = Theme.body) }, { menu = false; store.launch { toggleTryLater(recipe) } })
-            DropdownMenuItem(
-                { Text(if (recipe.hidden) Copy.text("ui.unhide.recipe") else Copy.text("ui.hide.recipe"), style = Theme.body, color = if (recipe.hidden) Theme.ink else Theme.destructive) },
-                { menu = false; store.launch { setHidden(recipe.id, !recipe.hidden) } },
-            )
-        }
+    RecipeTile(
+        name = recipe.name,
+        photoPath = recipe.photoPath,
+        minutes = recipe.cookingMinutes,
+        reviewed = recipe.reviewed,
+        onOpen = { nav.push(Route.Recipe(recipe.id)) },
+        menuItems = listOf(
+            RecipeTileMenuItem.favorite(recipe.favorited) { store.launch { toggleFavorite(recipe) } },
+            RecipeTileMenuItem.plan(onWeek) { store.launch { toggleWeek(recipe) } },
+            RecipeTileMenuItem.toTry(recipe.toTry) { store.launch { toggleTryLater(recipe) } },
+            RecipeTileMenuItem.hide(recipe.hidden) { store.launch { setHidden(recipe.id, !recipe.hidden) } },
+        ),
+    ) {
+        RecipeTileHeartButton(recipe.favorited, { store.launch { toggleFavorite(recipe) } })
+        RecipeTileAddButton(onWeek, { store.launch { toggleWeek(recipe) } })
     }
 }
 

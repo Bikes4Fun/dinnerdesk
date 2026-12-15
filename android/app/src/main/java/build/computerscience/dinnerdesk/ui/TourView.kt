@@ -297,10 +297,11 @@ fun TourView() {
                             for (slot in proposal?.slots.orEmpty()) {
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.surface).border(1.dp, Theme.line, RoundedCornerShape(16.dp)).padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    RecipePhoto(slot.photoPath)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(slot.recipeName, style = Theme.chipLabel, color = Theme.ink, maxLines = 3)
-                                        slot.cookingMinutes?.let { Text("$it min", style = Theme.subtitle, color = Theme.muted) }
+                                    Box(Modifier.weight(1f)) {
+                                        RecipeTile(
+                                            name = slot.recipeName, photoPath = slot.photoPath, minutes = slot.cookingMinutes,
+                                            meta = RecipeTileMeta(placement = RecipeTileMeta.Placement.Beside),
+                                        )
                                     }
                                     if (proposal?.suggestedRecipeIds?.contains(slot.recipeId) == true) {
                                         Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).background(Theme.bg).border(1.dp, Theme.line, CircleShape)

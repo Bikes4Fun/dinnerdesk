@@ -252,15 +252,9 @@ struct HiddenRecipesView: View {
           NavigationLink {
             RecipeDetailView(id: recipe.id)
           } label: {
-            HStack(spacing: 12) {
-              RecipePhoto(path: recipe.photoPath)
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-              Text(recipe.name)
-                .font(Theme.rowTitle)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-            }
+            RecipeTile(
+              name: recipe.name, photoPath: recipe.photoPath, minutes: recipe.cookingMinutes,
+              meta: RecipeTileMeta(placement: .beside))
           }
           Button("Unhide") {
             Task { await unhide(recipe) }

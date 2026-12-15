@@ -471,98 +471,43 @@ private struct PlanStrip: View {
   }
 }
 
-/// Temporary name until Recipes migrates to shared `RecipeTile` in RecipeTile.swift.
+/// Recipes browse tile: the shared `RecipeTile` plus this screen's buttons and menu.
 struct BrowseRecipeTile: View {
   @EnvironmentObject private var store: Store
   let recipe: RecipeSummary
 
   var body: some View {
-    if recipe.comingSoon { comingSoonTile } else { readyTile }
+    if recipe.comingSoon {
+      tile
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(recipe.name), coming soon\(recipe.reviewed ? ", \(Copy.text("recipe.reviewed.description"))" : "")")
+    } else {
+      NavigationLink {
+        RecipeDetailView(id: recipe.id)
+      } label: {
+        tile
+      }
+      .buttonStyle(.plain)
+    }
   }
 
-  /// Dimmed photo with a "Coming soon" label; no link, no add button.
-  private var comingSoonTile: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Color.clear
-        .aspectRatio(1, contentMode: .fit)
-        .overlay {
-          RecipePhoto(path: recipe.photoPath, fill: true)
-            .grayscale(0.6)
-            .opacity(0.6)
-        }
-        .overlay {
-          Text(Copy.text("ui.coming.soon"))
-            .font(.footnote.weight(.bold))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.6), radius: 3)
-        }
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-      Text(recipe.name)
-        .font(Theme.recipeCardServing)
-        .foregroundStyle(Theme.muted)
-        .lineLimit(2)
-      RecipeStatusLine(minutes: recipe.cookingMinutes, reviewed: recipe.reviewed)
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(recipe.name), coming soon\(recipe.reviewed ? ", \(Copy.text("recipe.reviewed.description"))" : "")")
-  }
-
-  private var readyTile: some View {
-    NavigationLink {
-      RecipeDetailView(id: recipe.id)
-    } label: {
-      VStack(alignment: .leading, spacing: 8) {
-        Color.clear
-          .aspectRatio(1, contentMode: .fit)
-          .overlay {
-            // fill: size to this square. The old fixed 220pt banner overflowed it,
-            // which zoomed the photo in and let the hidden overflow steal taps.
-            RecipePhoto(path: recipe.photoPath, fill: true)
-              .allowsHitTesting(false)
-          }
-          .clipped()
-          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-          .overlay(alignment: .topTrailing) {
-            Button {
-              Task { await store.toggleWeek(recipe) }
-            } label: {
-              Image(
-                systemName: store.onWeek(recipe.id) ? "checkmark.circle.fill" : "plus.circle.fill"
-              )
-              .scaledIcon(size: 32, width: 44, height: 44)
-              .symbolRenderingMode(.palette)
-              .foregroundStyle(
-                Color.white, store.onWeek(recipe.id) ? Theme.accent : Color.black.opacity(0.35)
-              )
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .padding(4)
-            .accessibilityLabel(
-              store.onWeek(recipe.id) ? Copy.text("ui.remove.from.this.plan") : Copy.text("ui.add.to.this.plan"))
-          }
-          .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        RecipeCardName(name: recipe.name, lineLimit: 2, reservesSpace: true)
-        RecipeStatusLine(minutes: recipe.cookingMinutes, reviewed: recipe.reviewed)
-      }
-    }
-    .buttonStyle(.plain)
-    .contextMenu {
-      Button(recipe.favorited ? "Unfavorite" : "Favorite") {
-        Task { await store.toggleFavorite(recipe) }
-      }
-      Button(store.onWeek(recipe.id) ? Copy.text("ui.remove.from.plan") : Copy.text("ui.add.to.plan")) {
-        Task { await store.toggleWeek(recipe) }
-      }
-      Button(recipe.toTry ? Copy.text("ui.remove.from.to.try") : Copy.text("ui.to.try.2")) {
-        Task { await store.toggleTryLater(recipe) }
-      }
-      Button(
-        recipe.hidden ? Copy.text("ui.unhide.recipe") : Copy.text("ui.hide.recipe"),
-        role: recipe.hidden ? .none : .destructive
-      ) {
-        Task { _ = await store.setHidden(id: recipe.id, on: !recipe.hidden) }
+  private var tile: some View {
+    RecipeTile(
+      name: recipe.name,
+      photoPath: recipe.photoPath,
+      comingSoon: recipe.comingSoon,
+      minutes: recipe.cookingMinutes,
+      reviewed: recipe.reviewed,
+      menuItems: recipe.comingSoon ? [] : [
+        RecipeTileMenuItem.favorite(on: recipe.favorited) { Task { await store.toggleFavorite(recipe) } },
+        RecipeTileMenuItem.plan(on: store.onWeek(recipe.id)) { Task { await store.toggleWeek(recipe) } },
+        RecipeTileMenuItem.toTry(on: recipe.toTry) { Task { await store.toggleTryLater(recipe) } },
+        RecipeTileMenuItem.hide(on: recipe.hidden) { Task { _ = await store.setHidden(id: recipe.id, on: !recipe.hidden) } },
+      ]
+    ) {
+      if !recipe.comingSoon {
+        RecipeTileHeartButton(on: recipe.favorited) { Task { await store.toggleFavorite(recipe) } }
+        RecipeTileAddButton(onPlan: store.onWeek(recipe.id)) { Task { await store.toggleWeek(recipe) } }
       }
     }
   }

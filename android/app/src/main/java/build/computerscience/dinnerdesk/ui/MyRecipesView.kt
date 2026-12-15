@@ -111,13 +111,10 @@ fun MyRecipesView() {
                         }
                     }) {
                         ListRow({ nav.push(Route.Recipe(recipe.id)) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RecipePhoto(recipe.photoPath, corner = 10.dp)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(recipe.name, style = Theme.rowTitle, color = Theme.ink, maxLines = 2)
-                                    recipe.cookingMinutes?.let { Text("$it min", style = Theme.subtitle, color = Theme.muted) }
-                                }
-                            }
+                            RecipeTile(
+                                name = recipe.name, photoPath = recipe.photoPath, minutes = recipe.cookingMinutes,
+                                meta = RecipeTileMeta(placement = RecipeTileMeta.Placement.Beside),
+                            )
                         }
                     }
                 }

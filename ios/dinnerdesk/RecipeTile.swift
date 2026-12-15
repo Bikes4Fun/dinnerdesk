@@ -333,7 +333,7 @@ struct RecipeTileMetaBlock: View {
             RecipeCardServings(servings: servings)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame( maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showYourSelection {
         Group {
@@ -343,7 +343,7 @@ struct RecipeTileMetaBlock: View {
               .foregroundStyle(Theme.muted)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
       if meta.showSchedule {
         Group {
@@ -353,7 +353,7 @@ struct RecipeTileMetaBlock: View {
               .foregroundStyle(Theme.muted)
           }
         }
-        .frame(minHeight: 16, maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -416,7 +416,7 @@ struct RecipeTile<Overlay: View>: View {
   }
 
   var body: some View {
-    let tile = Group {
+    let content = Group {
       if meta.placement == .beside {
         HStack(alignment: .top, spacing: 12) {
           photo
@@ -430,9 +430,12 @@ struct RecipeTile<Overlay: View>: View {
       }
     }
     .contentShape(Rectangle())
-    .onTapGesture {
-      guard openEnabled else { return }
-      onOpen?()
+    let tile = Group {
+      if let onOpen {
+        content.onTapGesture { if openEnabled { onOpen() } }
+      } else {
+        content
+      }
     }
     if menuItems.isEmpty {
       tile

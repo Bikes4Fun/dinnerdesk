@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import build.computerscience.dinnerdesk.data.Api
 import build.computerscience.dinnerdesk.data.Plan
@@ -367,26 +368,16 @@ private fun MealCard(
     val large = isAccessibilitySize
     Box(Modifier.fillMaxWidth()) {
         when {
-            grid -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MealPhoto(slot, null, editing)
-                MealTitle(slot, editing)
-            }
+            grid -> MealTile(slot, RecipeTileMeta.Placement.Under, null, editing)
             large -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    MealPhoto(slot, 148, editing)
-                    Spacer(Modifier.weight(1f))
-                    if (editing) SelectionButton(slot, selected, onSelect)
-                }
-                MealTitle(slot, editing)
+                if (editing) SelectionButton(slot, selected, onSelect)
+                MealTile(slot, RecipeTileMeta.Placement.Under, 148.dp, editing)
                 if (editing) EditControls(slot, onSchedule) else ScheduleButton(slot, plan, onSchedule)
             }
             else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MealPhoto(slot, 148, editing)
+                if (editing) SelectionButton(slot, selected, onSelect)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) { MealTitle(slot, editing) }
-                        if (editing) SelectionButton(slot, selected, onSelect)
-                    }
+                    MealTile(slot, RecipeTileMeta.Placement.Beside, 148.dp, editing)
                     if (editing) EditControls(slot, onSchedule, plan) else ScheduleButton(slot, plan, onSchedule)
                 }
             }
@@ -394,40 +385,21 @@ private fun MealCard(
     }
 }
 
+/** The shared tile; the cooked button sits on the photo, and a cooked meal fades only its photo. */
 @Composable
-private fun MealTitle(slot: PlanSlot, editing: Boolean) {
-    val nav = LocalNav.current
-    Column(Modifier.fillMaxWidth().clickable { nav.push(Route.Recipe(slot.recipeId)) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RecipeCardName(slot.recipeName)
-        if (!editing) RecipeCardServings(slot.servings)
-    }
-}
-
-/** `side` locks a square of that size. Null fills the column and stays square. */
-@Composable
-private fun MealPhoto(slot: PlanSlot, side: Int?, editing: Boolean) {
+private fun MealTile(slot: PlanSlot, placement: RecipeTileMeta.Placement, side: Dp?, editing: Boolean) {
     val store = LocalStore.current
     val nav = LocalNav.current
-    Box(
-        (if (side != null) Modifier.size(side.dp) else Modifier.fillMaxWidth().aspectRatio(1f))
-            .clip(RoundedCornerShape(12.dp)).clickable { nav.push(Route.Recipe(slot.recipeId)) },
+    RecipeTile(
+        name = slot.recipeName,
+        photoPath = slot.photoPath,
+        photoSide = side,
+        photoOpacity = if (slot.cooked) 0.45f else 1f,
+        minutes = slot.cookingMinutes,
+        meta = RecipeTileMeta(placement = placement, showServings = !editing, servings = slot.servings),
+        onOpen = { nav.push(Route.Recipe(slot.recipeId)) },
     ) {
-        Box(Modifier.alpha(if (slot.cooked) 0.45f else 1f)) {
-            RecipePhoto(slot.photoPath, fill = true, corner = 12.dp)
-        }
-        if (!editing) {
-            Box(
-                Modifier.align(Alignment.TopEnd).size(44.dp).clickable { store.launch { toggleCooked(slot) } }
-                    .semantics { contentDescription = if (slot.cooked) "Mark ${slot.recipeName} not cooked" else "Mark ${slot.recipeName} cooked" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (slot.cooked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null,
-                    tint = if (slot.cooked) Theme.accent else Color.White,
-                    modifier = Modifier.size(24.dp).shadow(2.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black.copy(alpha = 0.35f)),
-                )
-            }
-        }
+        if (!editing) RecipeTileCookedButton(slot.cooked, { store.launch { toggleCooked(slot) } })
     }
 }
 
@@ -708,27 +680,16 @@ fun SuggestedPlanReview() {
             val slots = proposal?.slots ?: emptyList()
             for (row in slots.chunked(if (large) 1 else 2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (slot in row) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (slot in row) Box(Modifier.weight(1f)) {
                         val suggested = proposal?.suggestedRecipeIds?.contains(slot.recipeId) == true
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).clickable { nav.push(Route.Recipe(slot.recipeId)) }) {
-                            RecipePhoto(slot.photoPath, fill = true, corner = 14.dp)
-                            if (suggested) {
-                                Box(
-                                    Modifier.align(Alignment.TopEnd).size(44.dp)
-                                        .clickable(enabled = proposal?.status == "suggested" && !disabled) { swapping = slot }
-                                        .semantics { contentDescription = "Swap meal: ${slot.recipeName}" },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(Modifier.size(28.dp).shadow(2.dp, CircleShape).background(Theme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.Sync, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            RecipeCardName(slot.recipeName)
-                            slot.cookingMinutes?.let { Text("$it min", style = Theme.subtitle, color = Theme.muted) }
-                            if (!suggested) Text(Copy.text("ui.your.selection"), style = Theme.subtitle, color = Theme.muted)
+                        RecipeTile(
+                            name = slot.recipeName,
+                            photoPath = slot.photoPath,
+                            minutes = slot.cookingMinutes,
+                            meta = RecipeTileMeta(showYourSelection = true, yourSelection = !suggested),
+                            onOpen = { nav.push(Route.Recipe(slot.recipeId)) },
+                        ) {
+                            if (suggested) RecipeTileSwapButton({ swapping = slot }, proposal?.status == "suggested" && !disabled)
                         }
                     }
                     if (row.size == 1 && !large) Spacer(Modifier.weight(1f))
@@ -852,8 +813,11 @@ private fun ProposalSwapPicker(slot: PlanSlot) {
                     LinkButton(Copy.text("ui.adjust.filters")) { sheetNav.push(Route.Filters) }
                 }
                 for (option in options) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable(enabled = !saving && !loading) {
+                    RecipeTile(
+                        name = option.name, photoPath = option.photoPath, minutes = option.cookingMinutes,
+                        meta = RecipeTileMeta(placement = RecipeTileMeta.Placement.Beside),
+                        openEnabled = !saving && !loading,
+                        onOpen = {
                             saving = true
                             scope.launch {
                                 store.swapProposal(slot, option.id)
@@ -861,14 +825,7 @@ private fun ProposalSwapPicker(slot: PlanSlot) {
                                 if (store.proposalError == null) dismiss() else { error = store.proposalError; store.proposalError = null }
                             }
                         },
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(Modifier.size(70.dp)) { RecipePhoto(option.photoPath, fill = true, corner = 12.dp) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            RecipeCardName(option.name)
-                            option.cookingMinutes?.let { Text("$it min", style = Theme.subtitle, color = Theme.muted) }
-                        }
-                    }
+                    )
                     Hairline()
                 }
             }
