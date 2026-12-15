@@ -394,6 +394,23 @@ def test_a_plan_does_not_repeat_most_of_a_declined_one():
     assert avoid_repeat_plans(ranked, 1, [{1}])[0]['id'] == 2
 
 
+def test_a_much_better_meal_may_break_the_overlap_cap_twice():
+    from app.domain.taste_rank import OVERLAP_SCORE_GAP, avoid_repeat_plans
+    # 1 stays under the cap. 2 and 3 are far better than any meal still under it. 4 is too, past the two exceptions.
+    ranked = [{"id": i, "score": 10.0 - i} for i in (1, 2, 3, 4)]
+    ranked += [{"id": i, "score": 10.0 - i - OVERLAP_SCORE_GAP} for i in (5, 6, 7, 8)]
+    assert [m["id"] for m in avoid_repeat_plans(ranked, 4, [{1, 2, 3, 4}])] == [1, 2, 3, 5, 4, 6, 7, 8]
+    # A smaller gap keeps the cap: 2 is not far enough ahead of 5.
+    close = [{"id": 1, "score": 5.0}, {"id": 2, "score": 5.0}, {"id": 5, "score": 4.0}, {"id": 6, "score": 4.0}]
+    assert [m["id"] for m in avoid_repeat_plans(close, 4, [{1, 2}])] == [1, 5, 6, 2]
+    # The gap is against the best meal still under the cap, including one later in the list.
+    later = [{"id": 2, "score": 10.0}, {"id": 1, "score": 1.0}, {"id": 3, "score": 9.0}]
+    assert [m["id"] for m in avoid_repeat_plans(later, 2, [{2}])] == [1, 3, 2]
+    # No meal under the cap, so nothing is an exception and the plan still fills.
+    only = [{"id": i, "score": 10.0 - i} for i in (1, 2, 3, 4)]
+    assert [m["id"] for m in avoid_repeat_plans(only, 4, [{1, 2, 3, 4}])] == [1, 2, 3, 4]
+
+
 def test_a_held_back_meal_is_skipped_unless_nothing_else_fits():
     recipes = [meal(1, "Tacos", ["beef", "tortilla"]), meal(2, "Ramen", ["noodles", "egg"])]
     taste = learn([], recipes)

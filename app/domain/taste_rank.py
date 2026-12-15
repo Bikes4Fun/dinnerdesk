@@ -730,21 +730,53 @@ def held_back(history: list[dict], days: int = DECLINE_HOLD_DAYS, now: datetime 
 # A new plan may share at most half its meals with each of this many latest declined plans.
 RECENT_DECLINED_PLANS = 10
 
+# A meal past that cap stays when the best meal still under it scores at least this much worse.
+# About one repeat-decline penalty, so a close call keeps the cap.
+OVERLAP_SCORE_GAP = 3.0
+
+# How many of those meals one plan may keep.
+OVERLAP_EXCEPTIONS = 2
+
 
 def avoid_repeat_plans(ranked: list[dict], count: int, declined: list[set[int]]) -> list[dict]:
     """ranked, reordered so its first `count` meals share no more than half with any declined plan.
 
-    Meals that would share more go after them in ranked order, so a small pool still fills a plan.
+    A meal past that cap stays in front when the best meal still under the cap scores at least
+    OVERLAP_SCORE_GAP worse, up to OVERLAP_EXCEPTIONS times. Those exceptions don't use up the
+    cap. The rest stay behind in ranked order, so a small pool still fills a plan.
     """
     limit = (count - 1) // 2
-    fresh, rest = [], []
-    for meal in ranked:
-        ids = {m["id"] for m in fresh} | {meal["id"]}
-        if len(fresh) < count and all(len(ids & plan) <= limit for plan in declined):
-            fresh.append(meal)
+    fresh: list[dict] = []
+    exception_ids: set[int] = set()
+    pending = list(ranked)
+
+    def score_of(meal: dict) -> float:
+        return meal.get("score", 0.0)
+
+    def under_cap(meal: dict) -> bool:
+        ids = {m["id"] for m in fresh if m["id"] not in exception_ids} | {meal["id"]}
+        return all(len(ids & plan) <= limit for plan in declined)
+
+    while pending and len(fresh) < count:
+        cap_ok = [meal for meal in pending if under_cap(meal)]
+        if not cap_ok:
+            break
+        nxt = cap_ok[0]
+        best_ok = max(cap_ok, key=score_of)
+        breakers = []
+        if len(exception_ids) < OVERLAP_EXCEPTIONS:
+            breakers = [
+                meal for meal in pending
+                if not under_cap(meal) and score_of(meal) - score_of(best_ok) >= OVERLAP_SCORE_GAP
+            ]
+        if breakers:
+            meal = max(breakers, key=score_of)
+            exception_ids.add(meal["id"])
         else:
-            rest.append(meal)
-    return fresh + rest
+            meal = nxt
+        fresh.append(meal)
+        pending.remove(meal)
+    return fresh + pending
 
 
 # Meals in this many of the latest suggested plans rank lower in the next one.
