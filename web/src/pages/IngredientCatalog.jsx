@@ -97,9 +97,12 @@ export function IngredientCatalog() {
   }
 
   function toggleCombineSource(item) {
-    setAdditionalSources(prev => prev.some(selected => selected.key === item.key)
-      ? prev.filter(selected => selected.key !== item.key)
-      : [...prev, item]);
+    const picked = additionalSources.some(selected => selected.key === item.key);
+    const next = picked ? additionalSources.filter(selected => selected.key !== item.key) : [...additionalSources, item];
+    setAdditionalSources(next);
+    // The first ingredient picked is the keeper until you choose another, as with a single pick.
+    if (!picked && !target) setTarget(item);
+    if (picked && target?.key === item.key) setTarget(next[0] || null);
   }
 
   function toggleRecipes(key) {
@@ -221,45 +224,46 @@ export function IngredientCatalog() {
         ) : source ? (
           <div className="review-card">
             <h2>Combine {source.name}</h2>
-            <p>Choose one ingredient to keep and select any additional ingredients to combine.</p>
+            <p>Select every ingredient to combine with {source.name}, then choose the one to keep.</p>
             <label className="block-label">Find ingredients
               <input className="field" type="search" value={findTarget} disabled={busy}
                 onChange={e => setFindTarget(e.target.value)} />
             </label>
             {candidates.length === 0 && <p>No matching ingredients.</p>}
-            <ul className="catalog-recipe-list">
+            <div className="recipe-inline-actions">
               {candidates.map(item => {
                 const selected = additionalSources.some(entry => entry.key === item.key);
                 return (
-                  <li key={item.key} className="recipe-inline-actions">
-                    <label>
-                      <input type="checkbox" checked={selected} disabled={busy || target?.key === item.key}
-                        aria-label={`Combine ${item.name}`} onChange={() => toggleCombineSource(item)} />
-                      {item.name}
-                    </label>
-                    <button type="button" className={target?.key === item.key ? "btn-primary" : "btn-secondary"}
-                      aria-label={`Keep ${item.name}`} aria-pressed={target?.key === item.key}
-                      disabled={busy || selected} onClick={() => setTarget(item)}>Keep</button>
-                  </li>
+                  <button type="button" className={selected ? "btn-primary" : "btn-secondary"}
+                    aria-pressed={selected} key={item.key} disabled={busy} onClick={() => toggleCombineSource(item)}>
+                    {item.name}
+                  </button>
                 );
               })}
-            </ul>
-            <p>Combine into {target?.name || "the ingredient you choose to keep"}:</p>
-            <ul className="catalog-recipe-list">
-              <li>{source.name}</li>
-              {additionalSources.map(item => (
-                <li key={item.key}>{item.name}{" "}
-                  <button type="button" className="text-link" disabled={busy}
-                    aria-label={`Deselect ${item.name}`} onClick={() => toggleCombineSource(item)}>Deselect</button>
-                </li>
-              ))}
-            </ul>
+            </div>
+            {additionalSources.length > 0 && (
+              <>
+                <p>Keep which one? The others are combined into it and removed.</p>
+                <div className="recipe-inline-actions">
+                  {[source, ...additionalSources].map(item => (
+                    <button type="button" className={target?.key === item.key ? "btn-primary" : "btn-secondary"}
+                      aria-label={`Keep ${item.name}`} aria-pressed={target?.key === item.key} key={item.key}
+                      disabled={busy} onClick={() => setTarget(item)}>
+                      {target?.key === item.key ? `Keep: ${item.name}` : `Remove: ${item.name}`}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="recipe-inline-actions">
-              <button type="button" className="btn-primary" disabled={busy || !target}
-                onClick={() => run(
-                  () => api.combineAdminIngredients(source.key, target.key, additionalSources.map(item => item.key)),
-                  `Combined into ${target.name}.`,
-                )}>
+              <button type="button" className="btn-primary" disabled={busy || !target || additionalSources.length === 0}
+                onClick={() => {
+                  const removed = [source, ...additionalSources].filter(item => item.key !== target.key);
+                  run(
+                    () => api.combineAdminIngredients(removed[0].key, target.key, removed.slice(1).map(item => item.key)),
+                    `Combined into ${target.name}.`,
+                  );
+                }}>
                 {target ? `Keep ${target.name} and combine` : "Combine ingredients"}
               </button>
               <button type="button" className="btn-secondary" disabled={busy} onClick={() => setSource(null)}>Cancel</button>

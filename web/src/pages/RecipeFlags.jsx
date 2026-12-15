@@ -8,6 +8,7 @@ const QUEUES = [
   ["follow_up", "Follow-up", "Clear follow-up"],
   ["cook_priority", "Cook priority", "Remove cook priority"],
   ["photos_good", "Photos good", "Remove Photos good tag"],
+  ["photos_bad", "Bad photos", "Remove Bad photos tag"],
   ["hidden", "Hidden from everyone", "Show to everyone"],
   ["coming_soon", "Coming soon", "Show to everyone"],
 ];

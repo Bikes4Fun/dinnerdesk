@@ -44,6 +44,12 @@ def test_variant_is_backup_only_when_its_base_already_fits():
     assert 2 in ids(dairy_free.meals)  # the cheesy base is blocked, so this is their version
 
 
+def test_dinnerdesk_marks_stay_on_the_meal():
+    marked = recipe(1, "Soup", ["carrot"], reviewed=True, photos_good=True, own_photo=True)
+    meal = build_pool([marked], [], [], set()).meals[0]
+    assert meal["reviewed"] is True and meal["photos_good"] is True and meal["own_photo"] is True
+
+
 def test_popular_variant_stays_in_priority():
     popular = [RECIPES[0], {**RECIPES[1], "tags": ["popular"]}]
     assert 2 in ids(build_pool(popular, [], [], set()).meals)

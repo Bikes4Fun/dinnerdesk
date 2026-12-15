@@ -16,7 +16,7 @@ recipe files themselves so the files are normalized too.
 
 from __future__ import annotations
 
-from app.domain.grocery import coerce_qty_name
+from app.domain.grocery import coerce_qty_name, without_notes
 import re
 
 from app.domain.prep import SKIP_WORDS, _ingredient_heads, _words, mentioned
@@ -33,7 +33,16 @@ def normalize_ingredients(ingredients: list) -> tuple[list, int]:
         if isinstance(ing, str):
             ing = {"quantity": None, "name": ing}
             changed += 1
-        if not isinstance(ing, dict) or not _blank(ing.get("quantity")):
+        if not isinstance(ing, dict):
+            out.append(ing)
+            continue
+        if not _blank(ing.get("quantity")):
+            # A note in parentheses is never scaled or bought: "1 1/2 lb (about 1 6oz fillet
+            # per person)" salmon fillet is 1 1/2 lb salmon fillet.
+            qty, name = (without_notes(str(ing.get(k) or "")) for k in ("quantity", "name"))
+            if (qty, name) != (str(ing.get("quantity") or ""), str(ing.get("name") or "")) and qty and name:
+                ing = {**ing, "quantity": qty, "name": name}
+                changed += 1
             out.append(ing)
             continue
         qty, name = coerce_qty_name("", ing.get("name") or "")
@@ -90,7 +99,7 @@ def normalize_recipe(data: dict) -> tuple[dict, list[str]]:
     notes = []
     ings, split = normalize_ingredients(data.get("ingredients") or [])
     if split:
-        notes.append(f"split the amount off {split} ingredient(s)")
+        notes.append(f"split the amount off or dropped notes from {split} ingredient(s)")
     steps, filled = fill_step_ingredients(data.get("instructions") or [], ings)
     if filled:
         notes.append(f"filled in ingredients on {filled} step(s)")
