@@ -32,6 +32,10 @@ object AuthApi {
 
     suspend fun logoutEverywhere() { Api.send<Ok>("auth/logout-everywhere", "POST") }
 
+    suspend fun changePassword(current: String, new: String) {
+        Api.send<Ok>("auth/change-password", "POST", mapOf("current_password" to current, "new_password" to new))
+    }
+
     /** Deletes this account; shared-household creators must transfer ownership first. */
     suspend fun deleteAccount(password: String) {
         Api.send<Ok>("auth/delete-account", "POST", mapOf("password" to password))
