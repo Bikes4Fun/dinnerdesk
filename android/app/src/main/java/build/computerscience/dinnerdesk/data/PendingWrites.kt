@@ -4,16 +4,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** One read/merge/write at a time for the server's shallow-merged grocery preferences. */
-internal class GroceryPreferenceUpdates(
-    private val read: suspend () -> Map<String, Any?>,
-    private val write: suspend (Map<String, Any?>) -> Unit,
+/** One editor owns one list revision. Queued edits advance only after its own successful write. */
+internal class GroceryListWriter(
+    private val field: String,
+    private var revision: String,
+    private val write: suspend (Map<String, Any?>) -> String,
 ) {
     private val mutex = Mutex()
-    suspend fun update(patch: Map<String, Any?>) = mutex.withLock {
-        val grocery = read().toMutableMap()
-        grocery.putAll(patch)
-        write(grocery)
+    private var saved: List<Map<String, String>>? = null
+
+    suspend fun save(rows: List<Map<String, String>>) = mutex.withLock {
+        if (saved != rows) {
+            saved = null
+            revision = write(mapOf(field to rows, "expected_revisions" to mapOf(field to revision)))
+            saved = rows
+        }
     }
 }
 
