@@ -813,6 +813,9 @@ struct AccountView: View {
   @State private var confirmRemoveRecovery = false
   @State private var newLogin = ""
   @State private var loginPassword = ""
+  @State private var changingPassword = false
+  @State private var currentPassword = ""
+  @State private var newPassword = ""
   @State private var removing: HouseholdMember?
   @State private var openMember: Int?
   @State private var joining = false
@@ -987,6 +990,22 @@ struct AccountView: View {
             Task { await resetPassword() }
           }
           .disabled(busy)
+        }
+        AccountDivider()
+        AccountRow(title: "Change password", subtitle: "Needs your current password", chevron: true, open: changingPassword) {
+          if changingPassword { closePasswordPane() } else { changingPassword = true }
+        }
+        if changingPassword {
+          VStack(alignment: .leading, spacing: 10) {
+            PasswordField("Current password", text: $currentPassword)
+              .accountField()
+            PasswordField("New password", text: $newPassword)
+              .accountField()
+            Button("Change password") { Task { await changePassword() } }
+              .font(AccountFont.button)
+              .disabled(busy || currentPassword.isEmpty || newPassword.isEmpty)
+          }
+          .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
         }
         AccountDivider()
         privacyRow
@@ -1388,6 +1407,23 @@ struct AccountView: View {
       message = Copy.text("ui.recovery.email.removed")
       error = nil
       closeEmailPane()
+    } catch { self.error = KitchenAPI.message(error) }
+  }
+
+  private func closePasswordPane() {
+    changingPassword = false
+    currentPassword = ""
+    newPassword = ""
+  }
+
+  private func changePassword() async {
+    busy = true
+    defer { busy = false }
+    do {
+      try await AuthAPI.changePassword(current: currentPassword, new: newPassword)
+      closePasswordPane()
+      message = "Password changed. Other devices were signed out."
+      error = nil
     } catch { self.error = KitchenAPI.message(error) }
   }
 
