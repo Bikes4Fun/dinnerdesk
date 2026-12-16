@@ -533,6 +533,10 @@ export function AccountSecurity() {
   const [homePassword, setHomePassword] = useState("");
   const [deletingHome, setDeletingHome] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
+  const [changingPw, setChangingPw] = useState(false);
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwSaved, setPwSaved] = useState(false);
   const [savedName, setSavedName] = useState("");
   const [menuFor, setMenuFor] = useState(null);
   const [joining, setJoining] = useState(false);
@@ -689,6 +693,24 @@ export function AccountSecurity() {
     go("/login");
   }
 
+  async function changePassword(e) {
+    e.preventDefault();
+    if (!currentPw || !newPw) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await api.auth.changePassword({ current_password: currentPw, new_password: newPw });
+      setCurrentPw("");
+      setNewPw("");
+      setChangingPw(false);
+      setPwSaved(true);
+    } catch (e) {
+      setErr((e.body && e.body.message) || e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function deleteAccount(e) {
     e.preventDefault();
     if (!deletePassword) return;
@@ -807,6 +829,28 @@ export function AccountSecurity() {
                     </span>
                     <Chevron />
                   </button>
+                )}
+                <button type="button" className="acct-row has-sub" aria-expanded={changingPw} onClick={() => { setChangingPw(!changingPw); setPwSaved(false); }}>
+                  <span className="acct-row-text">
+                    <span className="acct-row-title">Change password</span>
+                    <span className="acct-sub">{pwSaved ? "Password changed. Other devices were signed out." : "Needs your current password"}</span>
+                  </span>
+                </button>
+                {changingPw && (
+                  <form className="acct-pane" onSubmit={changePassword}>
+                    <label className="block-label" htmlFor="current-password">Current password</label>
+                    <PasswordField id="current-password" autoComplete="current-password" required
+                      value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+                    <label className="block-label" htmlFor="new-password">New password</label>
+                    <PasswordField id="new-password" autoComplete="new-password" required
+                      value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                    <button type="submit" className="btn-secondary block" disabled={busy || !currentPw || !newPw}>
+                      Change password
+                    </button>
+                    <button type="button" className="btn-secondary block" onClick={() => { setChangingPw(false); setCurrentPw(""); setNewPw(""); }}>
+                      Cancel
+                    </button>
+                  </form>
                 )}
                 <button type="button" className="acct-row" onClick={signOut}>
                   <span className="acct-row-title">{Copy.text("ui.sign.out")}</span>
