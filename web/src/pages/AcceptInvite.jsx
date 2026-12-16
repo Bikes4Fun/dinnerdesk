@@ -1,3 +1,4 @@
+import { useJoinReview } from "./JoinReview.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Copy } from "../Copy.js";
@@ -9,6 +10,7 @@ function friendlyError(e) {
 }
 
 export function AcceptInvite({ token, onAuthed }) {
+  const join = useJoinReview();
   const [signedIn, setSignedIn] = useState(false);
   const [existing, setExisting] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -30,15 +32,17 @@ export function AcceptInvite({ token, onAuthed }) {
     setBusy(true);
     try {
       if (signedIn || existing) {
-        if (!confirm(`Join this household? Your current solo kitchen will be removed; shared kitchens remain for their members.\n\n${Copy.text("privacy.join.note")}`)) return;
-        if (signedIn) await api.joinHousehold(token);
-        else await api.acceptInvite({ token, email, password, existing: true });
+        const credentials = signedIn ? undefined : { email, password, existing: true };
+        if (!join.choices) return await join.preview(token, credentials);
+        if (signedIn) await api.joinHousehold(token, join.choices);
+        else await api.acceptInvite({ token, ...credentials, ...join.choices });
       } else await api.acceptInvite({
         token, email, password, agreed_privacy: agreed, privacy_version: Copy.text("privacy.version"),
       });
       const me = await api.auth.me();
       onAuthed(me);
     } catch (e) {
+      join.reset();
       setErr(friendlyError(e));
     } finally {
       setBusy(false);
@@ -60,7 +64,7 @@ export function AcceptInvite({ token, onAuthed }) {
               <h1 className="auth-title">Join {preview.household_name}</h1>
               <p className="privacy-note">{Copy.text("privacy.join.note")}</p>
               {err ? <p className="banner err">{err}</p> : null}
-              <form onSubmit={submit}>
+              <form onSubmit={submit} onInput={(e) => { if (["email", "password"].includes(e.target.id)) join.reset(); }}>
                 {!signedIn && <>
                 <label className="block-label" htmlFor="email">
                   Your email or a username
@@ -103,12 +107,13 @@ export function AcceptInvite({ token, onAuthed }) {
                     </button>
                   </>
                 )}
+                {join.panel}
                 <button type="submit" className="btn-primary block" disabled={busy || (!signedIn && !existing && !agreed)}>
-                  {busy ? "Joining…" : `Join ${preview.household_name}`}
+                  {busy ? "Please wait…" : (signedIn || existing) && !join.choices ? "Review household changes" : `Join ${preview.household_name}`}
                 </button>
               </form>
               {!signedIn && (
-                <button type="button" className="text-link" onClick={() => { setExisting(!existing); setErr(""); }}>
+                <button type="button" className="text-link" onClick={() => { join.reset(); setExisting(!existing); setErr(""); }}>
                   {existing ? "New to Dinner Desk? Create an account" : "Already have an account? Sign in to join"}
                 </button>
               )}

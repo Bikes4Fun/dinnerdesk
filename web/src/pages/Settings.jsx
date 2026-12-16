@@ -1,3 +1,4 @@
+import { useJoinReview } from "./JoinReview.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { Copy } from "../Copy.js";
@@ -526,6 +527,8 @@ export function AccountSecurity() {
   const [householdName, setHouseholdName] = useState("");
   const [inviteLink, setInviteLink] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const join = useJoinReview();
+  const [joinNote, setJoinNote] = useState("");
   const [joinToken, setJoinToken] = useState("");
   const [homePassword, setHomePassword] = useState("");
   const [deletingHome, setDeletingHome] = useState(false);
@@ -547,7 +550,7 @@ export function AccountSecurity() {
   useEffect(() => {
     if (status && status.authenticated) {
       api.household().then((household) => { setHouseholdName(household.name); setSavedName(household.name); }).catch((e) => setErr(e.message));
-      api.householdMembers().then((r) => setMembers(r.members)).catch((e) => setErr(e.message));
+      api.householdMembers().then((r) => { setMembers(r.members); setJoinNote(r.note); }).catch((e) => setErr(e.message));
     }
   }, [status]);
 
@@ -837,6 +840,7 @@ export function AccountSecurity() {
                   <h3>Members</h3>
                   <span>{members.length}</span>
                 </div>
+                {joinNote && <p className="banner">{joinNote}</p>}
                 {members.map((m) => {
                   const me = m.email === status.email;
                   const canRole = myRole === "owner";
@@ -901,9 +905,21 @@ export function AccountSecurity() {
                 <div className="acct-card">
                   <div className="acct-pane">
                     <label className="block-label" htmlFor="join-household">Invite link</label>
-                    <input id="join-household" className="field" placeholder="Paste the whole link" value={joinToken} onChange={(e) => setJoinToken(e.target.value)} />
+                    <input id="join-household" className="field" placeholder="Paste the whole link" value={joinToken} disabled={busy} onChange={(e) => { join.reset(); setJoinToken(e.target.value); }} />
                     <p className="help">{Copy.text("ui.the.whole.link.works.the")}</p>
-                    <button className="btn-secondary block" disabled={busy || !joinToken.trim()} onClick={() => { if (confirm(`Join this household? Your current solo kitchen will be removed; shared kitchens remain for their members.\n\n${Copy.text("privacy.join.note")}`)) householdAction(() => api.joinHousehold(joinToken.trim().split("/").pop())); }}>{Copy.text("ui.join.household")}</button>
+                    {join.panel}
+                    <button className="btn-secondary block" disabled={busy || !joinToken.trim()} onClick={async () => {
+                      const token = joinToken.trim().split("/").pop();
+                      if (join.choices) {
+                        await householdAction(() => api.joinHousehold(token, join.choices));
+                        join.reset();
+                        return;
+                      }
+                      setBusy(true); setErr("");
+                      try { await join.preview(token); }
+                      catch (e) { setErr(e.body?.message || e.message); }
+                      finally { setBusy(false); }
+                    }}>{join.choices ? Copy.text("ui.join.household") : "Review household changes"}</button>
                   </div>
                 </div>
               )}
