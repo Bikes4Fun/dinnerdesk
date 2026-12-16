@@ -485,7 +485,17 @@ data class HouseholdMember(
 )
 
 @Serializable
-data class HouseholdMembers(val members: List<HouseholdMember> = emptyList())
+data class HouseholdMembers(val members: List<HouseholdMember> = emptyList(), val note: String = "")
+
+@Serializable
+data class JoinMeal(val id: Int, val name: String)
+
+@Serializable
+data class JoinReview(
+    val name: String, val summary: String, val revision: String,
+    val suggested: String, val current: String, val different: Boolean,
+    val hidden: List<JoinMeal>, val passed: List<String>,
+)
 
 @Serializable
 data class HouseholdInvite(val token: String)

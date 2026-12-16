@@ -1,3 +1,4 @@
+import { Copy } from "../Copy.js";
 import { useState } from "react";
 import { api } from "../api.js";
 
@@ -13,14 +14,14 @@ export function useJoinReview() {
   }
 
   const panel = review && (
-    <section aria-label="Review household changes">
+    <section aria-label={Copy.text("join.review")}>
       <h2>Join {review.name}?</h2>
       <p>{review.summary}</p>
       {review.different && (
         <>
-          <h3>Household diet</h3>
+          <h3>{Copy.text("join.diet")}</h3>
           {review.suggested === review.current ? <p>Keep {review.current}, the stricter diet.</p> :
-            <select className="field" aria-label="Household diet" value={keep ? "keep" : "merge"}
+            <select className="field" aria-label={Copy.text("join.diet")} value={keep ? "keep" : "merge"}
               onChange={(e) => setKeep(e.target.value === "keep")}>
               <option value="merge">Use {review.suggested} (recommended)</option>
               <option value="keep">Keep {review.current}</option>
@@ -28,8 +29,7 @@ export function useJoinReview() {
         </>
       )}
       {!!review.hidden.length && <>
-        <h3>Hidden in one kitchen, hearted in the other</h3>
-        <p>Unchecked meals stay hidden.</p>
+        <p>{Copy.text("join.hidden")}</p>
         {review.hidden.map(({ id, name }) => (
           <label key={id} className="agree-check">
             <input type="checkbox" checked={restore.includes(id)}
@@ -42,7 +42,7 @@ export function useJoinReview() {
         <summary>{review.passed.length} liked meals someone passed on won’t be suggested</summary>
         <ul>{review.passed.map((name, i) => <li key={i}>{name}</li>)}</ul>
       </details>}
-      <button type="button" className="text-link" onClick={() => setReview(null)}>Cancel review</button>
+      <button type="button" className="text-link" onClick={() => setReview(null)}>{Copy.text("join.cancel")}</button>
     </section>
   );
   return { panel, preview, reset: () => setReview(null), choices: review && { revision: review.revision, keep, restore } };

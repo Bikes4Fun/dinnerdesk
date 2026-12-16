@@ -58,7 +58,7 @@ object KitchenApi {
     /** Every grocery preference writer uses the same serialized read/merge/write. */
     suspend fun saveGroceryPrefs(patch: Map<String, Any?>) { groceryUpdates.update(patch) }
 
-    suspend fun members(): List<HouseholdMember> = Api.get<HouseholdMembers>("household/members").members
+    suspend fun members(): HouseholdMembers = Api.get("household/members")
 
     suspend fun createInvite(): String {
         val invite: HouseholdInvite = Api.send("household/invites", "POST")
@@ -67,7 +67,14 @@ object KitchenApi {
 
     suspend fun leaveHousehold() { Api.send<Ok>("household/leave", "POST") }
 
-    suspend fun joinHousehold(token: String) { Api.send<Ok>("household/join", "POST", mapOf("token" to token)) }
+    suspend fun reviewJoin(token: String): JoinReview =
+        Api.send("household/join/review", "POST", mapOf("token" to token))
+
+    suspend fun joinHousehold(token: String, revision: String, keep: Boolean, restore: Set<Int>) {
+        Api.send<Ok>("household/join", "POST", mapOf(
+            "token" to token, "revision" to revision, "keep" to keep, "restore" to restore,
+        ))
+    }
 
     suspend fun deleteHousehold(password: String) {
         Api.send<Ok>("household/delete", "POST", mapOf("password" to password))

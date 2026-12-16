@@ -109,7 +109,7 @@ export function AcceptInvite({ token, onAuthed }) {
                 )}
                 {join.panel}
                 <button type="submit" className="btn-primary block" disabled={busy || (!signedIn && !existing && !agreed)}>
-                  {busy ? "Please wait…" : (signedIn || existing) && !join.choices ? "Review household changes" : `Join ${preview.household_name}`}
+                  {busy ? "Please wait…" : (signedIn || existing) && !join.choices ? Copy.text("join.review") : `Join ${preview.household_name}`}
                 </button>
               </form>
               {!signedIn && (

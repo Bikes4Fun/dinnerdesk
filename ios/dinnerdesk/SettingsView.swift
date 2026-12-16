@@ -1052,14 +1052,14 @@ struct AccountView: View {
         if preview.current == preview.suggested {
           Text("Keep \(preview.current), the stricter diet.")
         } else {
-          Picker("Household diet", selection: $keepDiet) {
+          Picker(Copy.text("join.diet"), selection: $keepDiet) {
             Text("Use \(preview.suggested) (recommended)").tag(false)
             Text("Keep \(preview.current)").tag(true)
           }
         }
       }
       if !preview.hidden.isEmpty {
-        Text("Hidden in one kitchen, hearted in the other. Leave off to keep hidden.")
+        Text(Copy.text("join.hidden"))
         ForEach(preview.hidden) { meal in
           Toggle("Bring back \(meal.name)", isOn: Binding(
             get: { restore.contains(meal.id) },
@@ -1080,10 +1080,10 @@ struct AccountView: View {
           review = nil
         }
       }.disabled(busy)
-      Button("Cancel review") { review = nil }.disabled(busy)
+      Button(Copy.text("join.cancel")) { review = nil }.disabled(busy)
     } else {
       Text(Copy.text("privacy.join.note")).font(AccountFont.sub)
-      Button("Review household changes") {
+      Button(Copy.text("join.review")) {
         Task {
           busy = true
           defer { busy = false }

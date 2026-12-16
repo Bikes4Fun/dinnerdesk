@@ -919,7 +919,7 @@ export function AccountSecurity() {
                       try { await join.preview(token); }
                       catch (e) { setErr(e.body?.message || e.message); }
                       finally { setBusy(false); }
-                    }}>{join.choices ? Copy.text("ui.join.household") : "Review household changes"}</button>
+                    }}>{join.choices ? Copy.text("ui.join.household") : Copy.text("join.review")}</button>
                   </div>
                 </div>
               )}
