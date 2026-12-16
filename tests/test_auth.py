@@ -1005,7 +1005,8 @@ def _review_and_join(client, token):
     return client.post("/api/household/join", json={"token": token, "revision": review["revision"]})
 
 
-def test_solo_join_review_and_transfer(tmp_path):
+@pytest.mark.parametrize("keep", [False, True])
+def test_solo_join_review_and_transfer(tmp_path, monkeypatch, keep):
     import json
     from app.domain.diet_filter import allowed, blocks_for
     from app.taste_lab import taste, snapshots_for_accounts, public_taste
@@ -1051,21 +1052,62 @@ def test_solo_join_review_and_transfer(tmp_path):
         assert review["suggested"] == "vegetarian" and review["different"]
         assert review["hidden"] == [{"id": rid, "name": "Stew"}]
         assert review["passed"] == ["Stew"]
-        body = {"token": token, "revision": review["revision"], "restore": [rid]}
+        body = {"token": token, "revision": review["revision"], "restore": [] if keep else [rid], "keep": keep}
+        # Fail after transfer, session reassignment and invite consumption, then retry.
+        def fail_cleanup(*args):
+            raise RuntimeError("cleanup failed")
+
+        with monkeypatch.context() as patch:
+            patch.setattr("app.auth._delete_household", fail_cleanup)
+            with pytest.raises(RuntimeError, match="cleanup failed"):
+                client.post(path, json=body)
+        with connect() as db:
+            assert db.execute("SELECT household_id FROM recipes WHERE id = ?", (own,)).fetchone()[0] == old
+            assert db.execute("SELECT used_at FROM household_invites WHERE token = ?", (token,)).fetchone()[0] is None
         assert client.post(path, json={**body, "revision": "stale"}).status_code == 400
         assert client.get("/api/auth/me").json()["household_id"] == old
         assert client.post(path, json=body).status_code == 200
         assert "peanut" in client.get("/api/household/members").json()["note"]
         with connect() as db:
             filters = json.loads(db.execute("SELECT prefs_json FROM households WHERE id = ?", (home,)).fetchone()[0])["filters"]
+            assert filters["diets"] == (["omnivore"] if keep else ["vegetarian"])
             assert set(filters["allergens"]) == {"peanut", "egg"}
             assert set(filters["avoids"]) == {f"avoid{old}", f"avoid{home}"}
             assert not allowed("Satay", ["peanuts"], blocks_for(filters["diets"], filters["allergens"]))
             for table in ("household_favorites", "household_try_later"):
                 assert db.execute(f"SELECT 1 FROM {table} WHERE household_id = ? AND recipe_id = ?", (home, rid)).fetchone()
-            assert not db.execute("SELECT 1 FROM household_hidden_recipes WHERE recipe_id = ?", (rid,)).fetchone()
+            hidden = db.execute("SELECT 1 FROM household_hidden_recipes WHERE recipe_id = ?", (rid,)).fetchone()
+            assert bool(hidden) == keep
             assert db.execute("SELECT status FROM plans WHERE id = ? AND household_id = ?", (plan, home)).fetchone()[0] == "history"
             assert db.execute("SELECT 1 FROM pantry_items WHERE household_id = ? AND never_shop = 1", (home,)).fetchone()
             assert {"Cake", "vegetarian"} <= {r[0] for r in db.execute("SELECT name FROM recipes WHERE household_id = ?", (home,))}
             assert db.execute("SELECT name FROM household_recipe_edits WHERE recipe_id = ?", (rid,)).fetchone()[0] == "omnivore"
         assert public_taste(snapshots_for_accounts([uid]), signed_in=True)["likes"] == 2
+
+
+def test_join_from_shared_kitchen_keeps_other_members_data_private(tmp_path):
+    with _client(tmp_path) as client:
+        def sign_up(name):
+            client.post("/api/auth/signup", json={"email": name, "password": "strong-password"})
+            hid = client.get("/api/auth/me").json()["household_id"]
+            token = client.post("/api/household/invites").json()["token"]
+            client.post("/api/auth/logout")
+            return hid, token
+
+        new, token = sign_up("next@example.org")
+        old, first = sign_up("first@example.org")
+        client.post("/api/household/accept-invite", json={
+            "token": first, "email": "member@example.org", "password": "strong-password",
+        })
+        with connect() as db:
+            db.execute("INSERT INTO pantry_items (household_id, name) VALUES (?, 'Private')", (old,))
+            db.execute("UPDATE households SET prefs_json = ? WHERE id = ?",
+                       ('{"filters":{"allergens":["peanut"]}}', old))
+        preview = client.post("/api/household/join/review", json={"token": token}).json()
+        assert not preview["solo"] and "stays" in preview["summary"]
+        assert _review_and_join(client, token).status_code == 200
+        assert client.get("/api/auth/me").json()["household_id"] == new
+        with connect() as db:
+            assert db.execute("SELECT household_id FROM pantry_items WHERE name = 'Private'").fetchone()[0] == old
+            assert "peanut" in db.execute("SELECT prefs_json FROM households WHERE id = ?", (old,)).fetchone()[0]
+            assert "peanut" not in db.execute("SELECT prefs_json FROM households WHERE id = ?", (new,)).fetchone()[0]
