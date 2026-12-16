@@ -66,9 +66,8 @@ enum KitchenAPI {
     try await savePrefs(["grocery": grocery])
   }
 
-  static func members() async throws -> [HouseholdMember] {
-    let box: HouseholdMembers = try await API.get("household/members")
-    return box.members
+  static func members() async throws -> HouseholdMembers {
+    try await API.get("household/members")
   }
 
   static func createInvite() async throws -> URL {
@@ -80,8 +79,14 @@ enum KitchenAPI {
     let _: Ok = try await API.send("household/leave", method: "POST")
   }
 
-  static func joinHousehold(_ token: String) async throws {
-    let _: Ok = try await API.send("household/join", method: "POST", body: ["token": token])
+  static func reviewJoin(_ token: String) async throws -> JoinReview {
+    try await API.send("household/join/review", method: "POST", body: ["token": token])
+  }
+
+  static func joinHousehold(_ token: String, revision: String, keep: Bool, restore: [Int]) async throws {
+    let _: Ok = try await API.send("household/join", method: "POST", body: [
+      "token": token, "revision": revision, "keep": keep, "restore": restore
+    ])
   }
 
   static func deleteHousehold(password: String) async throws {
@@ -203,6 +208,18 @@ nonisolated struct HouseholdMember: Decodable, Identifiable, Sendable {
 
 nonisolated struct HouseholdMembers: Decodable, Sendable {
   let members: [HouseholdMember]
+  let note: String?
+}
+
+nonisolated struct JoinReview: Decodable, Sendable {
+  struct Meal: Decodable, Identifiable, Sendable {
+    let id: Int
+    let name: String
+  }
+  let name, summary, suggested, current, revision: String
+  let different: Bool
+  let hidden: [Meal]
+  let passed: [String]
 }
 
 nonisolated struct HouseholdInvite: Decodable, Sendable {
