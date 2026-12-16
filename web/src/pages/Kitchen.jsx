@@ -716,6 +716,10 @@ function Stores() {
             const n = name.trim();
             if (!n) return;
             const id = n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "store";
+            if (stores.some(store => store.id === id)) {
+              setErr("Choose a different store name.");
+              return;
+            }
             persist([...stores, { id, name: n }]);
             setName("");
           }}
@@ -773,7 +777,7 @@ function Aisles() {
     setAisles(next);
     setErr("");
     try {
-      const saved = await writer.save({ aisles: next });
+      await writer.save({ aisles: next });
     } catch (e) {
       await load();
       setErr(e.status === 409 ? Copy.text("grocery.conflict") : e.message);

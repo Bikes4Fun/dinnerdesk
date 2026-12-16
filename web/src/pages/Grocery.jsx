@@ -111,9 +111,24 @@ export function Grocery() {
     try {
       await writer.save(next);
     } catch (e) {
+      const current = e.status === 409 && e.body?.household;
+      if (current) {
+        // Only replace the rejected list. Other fields may still have writes in flight.
+        const grocery = current.prefs?.grocery;
+        writer.load(current, Object.keys(next));
+        setErr(Copy.text("grocery.conflict"));
+        if (next.aisles) setAisles(grocery?.aisles ?? DEFAULT_AISLES);
+        if (next.stores) {
+          setStores(grocery?.stores ?? DEFAULT_STORES);
+          setStoreFilter("all");
+          try { setLines((await api.grocery(planId)).lines); }
+          catch (reloadError) { setErr(reloadError.message); }
+        }
+        return;
+      }
+      setErr(e.message);
       try { await load(); }
-      catch (reloadError) { setErr(reloadError.message); return; }
-      setErr(e.status === 409 ? Copy.text("grocery.conflict") : e.message);
+      catch (reloadError) { setErr(reloadError.message); }
     }
   }
 

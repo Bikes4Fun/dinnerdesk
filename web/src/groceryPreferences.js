@@ -3,8 +3,8 @@
 export function groceryWriter(send) {
   const fields = new Map();
   return {
-    load(household) {
-      for (const key of ["stores", "aisles"]) {
+    load(household, keys = ["stores", "aisles"]) {
+      for (const key of keys) {
         fields.set(key, { revision: household.grocery_revisions?.[key] });
       }
     },
