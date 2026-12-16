@@ -51,6 +51,8 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.Checkbox
+import build.computerscience.dinnerdesk.data.JoinReview
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -442,7 +444,8 @@ fun AccountView() {
     var joinToken by remember { mutableStateOf("") }
     var homePassword by remember { mutableStateOf("") }
     var confirmLeave by remember { mutableStateOf(false) }
-    var confirmJoin by remember { mutableStateOf(false) }
+    var review by remember(joinToken) { mutableStateOf<JoinReview?>(null) }
+    var joinNote by remember { mutableStateOf("") }
     var deletingHome by remember { mutableStateOf(false) }
     var successor by remember { mutableStateOf<HouseholdMember?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -459,7 +462,9 @@ fun AccountView() {
         if (session.status?.authenticated != true) return
         try {
             householdName = Api.jsonObject("household").string("name") ?: ""
-            members = KitchenApi.members()
+            val result = KitchenApi.members()
+            members = result.members
+            joinNote = result.note
         } catch (e: Throwable) {
             if (!Api.isCancellation(e)) error = Api.message(e)
         }
@@ -542,6 +547,7 @@ fun AccountView() {
                     }
                 }
                 ListHeader("Household")
+                if (joinNote.isNotBlank()) ListRow { Text(joinNote, style = Theme.subtitle, color = Theme.ink) }
                 ListRow {
                     FormField(householdName, { householdName = it.take(80) }, Copy.text("ui.household.name"),
                         actions = KeyboardActions(onDone = { saveHouseholdName() }),
@@ -599,8 +605,21 @@ fun AccountView() {
                 }
                 ActionRow(Copy.text("ui.leave.household"), enabled = !busy) { confirmLeave = true }
                 ListRow { FormField(joinToken, { joinToken = it }, "Invite link or token", KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)) }
-                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { Text(Copy.text("privacy.join.note"), style = Theme.subtitle, color = Theme.muted) }
-                ActionRow(Copy.text("ui.join.household"), enabled = !busy && joinToken.isNotBlank()) { confirmJoin = true }
+                val token = joinToken.trim().trimEnd('/').substringAfterLast('/')
+                val preview = review
+                if (preview == null) {
+                    ListRow { Text(Copy.text("privacy.join.note"), style = Theme.subtitle, color = Theme.muted) }
+                    ActionRow(Copy.text("join.review"), enabled = !busy && token.isNotBlank()) {
+                        action { review = KitchenApi.reviewJoin(token); error = null }
+                    }
+                } else {
+                    JoinControls(preview, busy, onCancel = { review = null }) { keep, restore ->
+                        householdAction {
+                            try { KitchenApi.joinHousehold(token, preview.revision, keep, restore) }
+                            finally { review = null }
+                        }
+                    }
+                }
                 if (canManage) {
                     ActionRow(Copy.text("ui.delete.household"), destructive = true) { deletingHome = !deletingHome }
                     if (deletingHome) {
@@ -637,10 +656,6 @@ fun AccountView() {
     if (confirmLeave) ConfirmDialog(Copy.text("ui.leave.this.household.and.start"), Copy.text("ui.leave.household"), onConfirm = {
         householdAction { KitchenApi.leaveHousehold() }
     }, onDismiss = { confirmLeave = false })
-    if (confirmJoin) ConfirmDialog(Copy.text("ui.join.this.household.your.current"), Copy.text("ui.join.household"), destructive = false, message = Copy.text("privacy.join.note"), onConfirm = {
-        val token = joinToken.trim().split("/").lastOrNull() ?: ""
-        householdAction { KitchenApi.joinHousehold(token) }
-    }, onDismiss = { confirmJoin = false })
     successor?.let { member ->
         ConfirmDialog(Copy.text("ui.transfer.household.ownership"), "Transfer", message = Copy.text("ui.the.selected.member.becomes.the"), destructive = false, onConfirm = {
             householdAction { KitchenApi.setRole(member.id, "owner") }
@@ -1013,3 +1028,45 @@ internal val privacySections: List<Pair<String, String>>
     get() = (1..(Copy.text("privacy.policy.count").toIntOrNull() ?: 0)).map {
         Copy.text("privacy.policy.$it.title") to Copy.text("privacy.policy.$it")
     }
+
+@Composable
+private fun JoinControls(
+    preview: JoinReview, busy: Boolean, onCancel: () -> Unit, onJoin: (Boolean, Set<Int>) -> Unit,
+) {
+    var keep by remember(preview) { mutableStateOf(false) }
+    var restore by remember(preview) { mutableStateOf(emptySet<Int>()) }
+    var expanded by remember(preview) { mutableStateOf(false) }
+    ListHeader("Join ${preview.name}?")
+    ListRow { Text(preview.summary, style = Theme.subtitle, color = Theme.ink) }
+    if (preview.different) {
+        ListRow {
+            Text("Recommended diet: ${preview.suggested}", style = Theme.subtitle, color = Theme.ink)
+        }
+        if (preview.current != preview.suggested) {
+            ListRow {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(keep, { keep = it }, enabled = !busy)
+                    Text("Keep ${preview.current} instead", color = Theme.ink)
+                }
+            }
+        }
+    }
+    if (preview.hidden.isNotEmpty()) {
+        ListRow { Text(Copy.text("join.hidden"), color = Theme.ink) }
+        preview.hidden.forEach { meal ->
+            ListRow {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(meal.id in restore, { restore = if (it) restore + meal.id else restore - meal.id }, enabled = !busy)
+                    Text("Bring back ${meal.name}", color = Theme.ink)
+                }
+            }
+        }
+    }
+    if (preview.passed.isNotEmpty()) {
+        ListRow { Text("${preview.passed.size} liked meals someone passed on won’t be suggested.", color = Theme.ink) }
+        ActionRow(if (expanded) "Hide meals" else "Show meals") { expanded = !expanded }
+        if (expanded) ListRow { Text(preview.passed.joinToString("\n"), color = Theme.ink) }
+    }
+    ActionRow(Copy.text("ui.join.household"), enabled = !busy) { onJoin(keep, restore) }
+    ActionRow(Copy.text("join.cancel"), enabled = !busy) { onCancel() }
+}

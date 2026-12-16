@@ -803,7 +803,10 @@ struct AccountView: View {
   @State private var deletingAccount = false
   @State private var joinToken = ""
   @State private var homePassword = ""
-  @State private var confirmJoin = false
+  @State private var review: JoinReview?
+  @State private var joinNote = ""
+  @State private var keepDiet = false
+  @State private var restore = Set<Int>()
   @State private var deletingHome = false
   @State private var successor: HouseholdMember?
   @State private var editingEmail = false
@@ -874,11 +877,6 @@ struct AccountView: View {
     .sheet(isPresented: $signingIn, onDismiss: { Task { await loadMembers() } }) {
       AuthView(isSheet: true)
         .environmentObject(session)
-    }
-    .confirmationDialog(Copy.text("ui.join.this.household.your.current"), isPresented: $confirmJoin, titleVisibility: .visible) {
-      Button(Copy.text("ui.join.household")) { Task { await householdAction { try await KitchenAPI.joinHousehold(joinToken.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last.map(String.init) ?? "") } } }
-    } message: {
-      Text(Copy.text("privacy.join.note"))
     }
     .alert(Copy.text("ui.transfer.household.ownership"), isPresented: Binding(get: { successor != nil }, set: { if !$0 { successor = nil } })) {
       Button("Transfer") { if let member = successor { Task { await householdAction { try await KitchenAPI.setRole(member.id, role: "owner") } } }; successor = nil }
@@ -1045,12 +1043,70 @@ struct AccountView: View {
   }
 
   /// Name as a tappable heading, members, one Invite button. Leave/delete stay quiet below the card.
+  @ViewBuilder private var joinControls: some View {
+    let token = joinToken.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last.map(String.init) ?? ""
+    if let preview = review {
+      Text("Join \(preview.name)?").font(AccountFont.strong)
+      Text(preview.summary).font(AccountFont.sub)
+      if preview.different {
+        if preview.current == preview.suggested {
+          Text("Keep \(preview.current), the stricter diet.")
+        } else {
+          Picker(Copy.text("join.diet"), selection: $keepDiet) {
+            Text("Use \(preview.suggested) (recommended)").tag(false)
+            Text("Keep \(preview.current)").tag(true)
+          }
+        }
+      }
+      if !preview.hidden.isEmpty {
+        Text(Copy.text("join.hidden"))
+        ForEach(preview.hidden) { meal in
+          Toggle("Bring back \(meal.name)", isOn: Binding(
+            get: { restore.contains(meal.id) },
+            set: { if $0 { restore.insert(meal.id) } else { restore.remove(meal.id) } }
+          ))
+        }
+      }
+      if !preview.passed.isEmpty {
+        DisclosureGroup("\(preview.passed.count) liked meals someone passed on won’t be suggested") {
+          Text(preview.passed.joined(separator: "\n")).font(AccountFont.sub)
+        }
+      }
+      Button(Copy.text("ui.join.household")) {
+        Task {
+          await householdAction {
+            try await KitchenAPI.joinHousehold(token, revision: preview.revision, keep: keepDiet, restore: Array(restore))
+          }
+          review = nil
+        }
+      }.disabled(busy)
+      Button(Copy.text("join.cancel")) { review = nil }.disabled(busy)
+    } else {
+      Text(Copy.text("privacy.join.note")).font(AccountFont.sub)
+      Button(Copy.text("join.review")) {
+        Task {
+          busy = true
+          defer { busy = false }
+          do {
+            keepDiet = false
+            restore = []
+            review = try await KitchenAPI.reviewJoin(token)
+            error = nil
+          } catch { self.error = KitchenAPI.message(error) }
+        }
+      }.disabled(busy || token.isEmpty)
+    }
+  }
+
   private var householdSection: some View {
     let alone = otherMembers.isEmpty
     return AccountGroup("Household") {
       AccountCard {
         VStack(alignment: .leading, spacing: 0) {
           householdNameHeader
+          if !joinNote.isEmpty {
+            Text(joinNote).font(AccountFont.sub).padding(16)
+          }
           if !alone {
             Text("\(members.count) people")
               .font(AccountFont.label).foregroundStyle(Theme.muted)
@@ -1092,7 +1148,7 @@ struct AccountView: View {
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 0, trailing: 16))
           }
           Button(alone ? "Already have an account? Join with a link" : Copy.text("ui.join.a.different.household")) {
-            withMotion { joining.toggle() }
+            withMotion { joining.toggle(); review = nil }
           }
           .font(AccountFont.label)
           .foregroundStyle(Theme.accent)
@@ -1101,18 +1157,15 @@ struct AccountView: View {
           if joining {
             VStack(alignment: .leading, spacing: 8) {
               TextField("Paste the invite link", text: $joinToken)
+                .disabled(busy)
+                .onChange(of: joinToken) { _, _ in review = nil }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accountField()
               Text(Copy.text("ui.the.whole.link.works.the"))
                 .font(AccountFont.sub).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-              Text(Copy.text("privacy.join.note"))
-                .font(AccountFont.sub).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-              Button(Copy.text("ui.join.household")) { confirmJoin = true }
-                .font(AccountFont.strong)
-                .disabled(busy || joinToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+              joinControls
             }
             .padding(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
           }
@@ -1278,7 +1331,9 @@ struct AccountView: View {
       let household = try await KitchenAPI.json("household")
       householdName = household["name"] as? String ?? ""
       savedName = householdName
-      members = try await KitchenAPI.members()
+      let result = try await KitchenAPI.members()
+      members = result.members
+      joinNote = result.note ?? ""
     } catch {
       self.error = KitchenAPI.message(error)
     }
