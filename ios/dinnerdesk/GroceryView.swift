@@ -86,7 +86,7 @@ struct GroceryView: View {
               // Same switch as ⋯ → Show completed items, one tap from the list.
               Button {
                 store.hideChecked.toggle()
-                Task { await store.persistGroceryPrefs() }
+                store.persistGroceryFlag("hideChecked", store.hideChecked)
               } label: {
                 Label(
                   store.hideChecked ? "Show \(completedCount) completed" : Copy.text("ui.hide.completed"),
@@ -142,7 +142,7 @@ struct GroceryView: View {
               systemImage: "eye", dismissOnSelection: false, isOn: !store.hideChecked
             ) {
               store.hideChecked.toggle()
-              Task { await store.persistGroceryPrefs() }
+              store.persistGroceryFlag("hideChecked", store.hideChecked)
             },
             MenuSheetItem(
               title: allGroceryComplete ? Copy.text("ui.uncheck.all") : Copy.text("ui.complete.all"),
@@ -161,14 +161,14 @@ struct GroceryView: View {
               systemImage: "fork.knife", dismissOnSelection: false, isOn: store.showMeals
             ) {
               store.showMeals.toggle()
-              Task { await store.persistGroceryPrefs() }
+              store.persistGroceryFlag("showMeals", store.showMeals)
             },
             MenuSheetItem(
               title: Copy.text("ui.show.aisle.numbers"),
               systemImage: "number", dismissOnSelection: false, isOn: store.showAisleNums
             ) {
               store.showAisleNums.toggle()
-              Task { await store.persistGroceryPrefs() }
+              store.persistGroceryFlag("showAisleNums", store.showAisleNums)
             },
             // MenuSheetItem(title: "Share list", systemImage: "square.and.arrow.up") {
             //   sharing = true

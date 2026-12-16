@@ -586,26 +586,21 @@ final class Store: ObservableObject {
     }
   }
 
-  func persistGroceryPrefs() async {
+  private var groceryWrite: Task<Void, Never>?
+
+  func persistGroceryFlag(_ key: String, _ value: Bool) {
     guard groceryPrefsLoaded else { return }
-    let groceryPrefs: [String: Any] = [
-      "stores": stores.map { ["id": $0.id, "name": $0.name] },
-      "aisles": aisles.map { ["id": $0.id, "name": $0.name, "number": $0.number] },
-      "groupByStore": groupByStore,
-      "showMeals": showMeals,
-      "hideChecked": hideChecked,
-      "showAisleNums": showAisleNums,
-      "showEmoji": showEmoji,
-    ]
-    do {
-      let _: Household = try await API.send(
-        "household",
-        method: "PUT",
-        body: ["prefs": ["grocery": groceryPrefs]],
-        cacheAs: "household"
-      )
-    } catch {
-      fail(error)
+    let previous = groceryWrite
+    let gen = generation
+    groceryWrite = Task {
+      await previous?.value
+      guard gen == generation else { return }
+      do {
+        let _: Household = try await API.send(
+          "household/grocery", method: "PATCH", body: [key: value], cacheAs: "household")
+      } catch {
+        if gen == generation { fail(error) }
+      }
     }
   }
 
