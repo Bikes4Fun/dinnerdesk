@@ -23,7 +23,10 @@ android {
         versionName '1.0.0'
         buildConfigField 'String', 'APP_ORIGIN', '"https://dinnerdesk.computerscience.build"'
     }
-    sourceSets { main { assets.srcDirs += sharedCopy } }
+    sourceSets {
+        main { assets.srcDirs += sharedCopy }
+        test { resources.srcDir(syncSharedCopy) }
+    }
     buildFeatures { buildConfig true; compose true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes {

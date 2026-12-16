@@ -14,6 +14,7 @@ class RecipeReviewTest {
     }
 
     @Test fun reviewedFilterComposesWithFavoritesAndIgnoresTags() {
+        loadSharedCopy()
         val rows = listOf(
             RecipeSummary(1, "Reviewed", favorited = true, reviewed = true),
             RecipeSummary(2, "Tag only", tags = listOf("reviewed")),
