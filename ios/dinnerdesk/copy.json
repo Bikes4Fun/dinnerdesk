@@ -299,6 +299,7 @@
   "ui.items.show.up.here.once": "Items show up here once they're on a grocery list or in your pantry.",
   "ui.join.a.different.household": "Join a different household",
   "ui.join.household": "Join household",
+  "grocery.conflict": "Someone else changed this list. Review the latest version and try your edit again.",
   "join.cancel": "Cancel review",
   "join.diet": "Household diet",
   "join.hidden": "Hidden in one kitchen, hearted in the other. Unchecked meals stay hidden.",
