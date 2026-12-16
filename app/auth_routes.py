@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, SecretStr
 
-from app.auth import leave_household, join_household, delete_household, manage_member
+from app.auth import _authenticate, leave_household, join_household, delete_household, manage_member
 from app.auth import record_device
 from app.auth import SESSION_COOKIE, SESSION_TTL_DAYS, AuthError, has_email, is_admin, session_info
 from app.auth import accept_invite as do_accept_invite
@@ -44,6 +45,7 @@ ERROR_MESSAGES = {
     "email_required_to_invite": "You need an account with an email to invite people, so your household can recover your password.",
     "account_locked": "Too many failed attempts. Try again in a few minutes.",
     "not_authenticated": "Please sign in again.",
+    "review_required": "Review the household again before joining. Update your app if needed.",
     "invite_invalid": "This invite link isn't valid.",
     "invite_used": "This invite has already been used.",
     "invite_expired": "This invite has expired -- ask for a new one.",
@@ -125,8 +127,14 @@ class UseUsernameBody(BaseModel):
     password: SecretStr
 
 
-class AcceptInviteBody(BaseModel):
+class JoinHouseholdBody(BaseModel):
     token: str
+    revision: str = ""
+    keep: bool = False
+    restore: list[int] = []
+
+
+class AcceptInviteBody(JoinHouseholdBody):
     email: str
     password: SecretStr
     existing: bool = False
@@ -449,7 +457,7 @@ def accept_invite(body: AcceptInviteBody, request: Request, response: Response, 
     if not body.existing and body.agreed_privacy is False:
         raise _auth_error(AuthError("privacy_not_agreed"), 400)
     try:
-        token = do_accept_invite(conn, body.token, body.email, _password(body.password), body.existing)
+        token = do_accept_invite(conn, body.token, body.email, _password(body.password), body.existing, body)
     except AuthError as e:
         raise _auth_error(e, 400)
     if not body.existing:
@@ -461,7 +469,9 @@ def accept_invite(body: AcceptInviteBody, request: Request, response: Response, 
 @router.get("/household/members")
 def members(conn=DbDep, household_id=HhDep):
     rows = do_list_members(conn, household_id)
+    home = conn.execute("SELECT prefs_json FROM households WHERE id = ?", (household_id,)).fetchone()
     return {
+        "note": json.loads(home["prefs_json"]).get("join_note", ""),
         "members": [
             {"id": r["id"], "email": r["email"], "joined_at": r["created_at"], "household_role": r["household_role"]} for r in rows
         ]
@@ -486,10 +496,6 @@ def remove_member(target_user_id: int, conn=DbDep, household_id=HhDep, user_id=U
     return {"ok": True}
 
 
-class JoinHouseholdBody(BaseModel):
-    token: str
-
-
 class HouseholdRoleBody(BaseModel):
     role: str
 
@@ -503,10 +509,28 @@ def leave(conn=DbDep, user_id=UserDep):
     return {"ok": True}
 
 
+@router.post("/household/join/review")
+def join_review(body: JoinHouseholdBody, conn=DbDep, user_id=UserDep):
+    try:
+        return join_household(conn, user_id, body.token, preview=True)
+    except AuthError as e:
+        raise _auth_error(e, 400)
+
+
+@router.post("/household/accept-invite/review")
+def existing_review(body: AcceptInviteBody, conn=DbDep):
+    try:
+        do_invite_info(conn, body.token)
+        user = _authenticate(conn, body.email, _password(body.password))
+        return join_household(conn, user["id"], body.token, preview=True)
+    except AuthError as e:
+        raise _auth_error(e, 400)
+
+
 @router.post("/household/join")
 def join(body: JoinHouseholdBody, conn=DbDep, user_id=UserDep):
     try:
-        join_household(conn, user_id, body.token)
+        join_household(conn, user_id, body.token, body)
     except AuthError as e:
         raise _auth_error(e, 400)
     return {"ok": True}

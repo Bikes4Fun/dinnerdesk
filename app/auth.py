@@ -439,13 +439,13 @@ def invite_info(conn: Any, token: str):
     return row
 
 
-def accept_invite(conn: Any, token: str, email: str, password: str, existing: bool = False) -> str:
+def accept_invite(conn: Any, token: str, email: str, password: str, existing: bool = False, choices=None) -> str:
     if existing:
         # Someone who already has an account signs in and moves into the inviting household.
         invite = invite_info(conn, token)
         user = _authenticate(conn, email, password)
         if user["household_id"] != invite["household_id"]:
-            join_household(conn, user["id"], token)
+            join_household(conn, user["id"], token, choices)
         return _create_session(conn, user["id"], invite["household_id"])
 
     _lock_membership(conn)
@@ -707,13 +707,21 @@ def delete_household(conn, user_id, password):
         raise
 
 
-def join_household(conn, user_id, token):
+def join_household(conn, user_id, token, choices=None, *, preview=False):
+    from app.household_join import review
+    from app.routes import _invalidate_pool
+
+    if not preview and choices is None:
+        raise AuthError("review_required")
     _lock_membership(conn)
     invite = invite_info(conn, token)
     user = _member(conn, user_id)
     if user["household_id"] == invite["household_id"]:
         raise AuthError("already_member")
     _require_successor(conn, user_id)
+    if preview:
+        return review(conn, user, invite)
+    review(conn, user, invite, choices)
     old = user["household_id"]
     conn.execute("UPDATE users SET household_id = ?, household_role = 'member' WHERE id = ?", (invite["household_id"], user_id))
     conn.execute("UPDATE sessions SET household_id = ? WHERE user_id = ?", (invite["household_id"], user_id))
@@ -721,6 +729,8 @@ def join_household(conn, user_id, token):
     if not conn.execute("SELECT id FROM users WHERE household_id = ?", (old,)).fetchone():
         _delete_household(conn, old)
     conn.commit()
+    _invalidate_pool(old)
+    _invalidate_pool(invite["household_id"])
 
 
 def remove_member(conn: Any, household_id: int, target_user_id: int, actor_id: int) -> None:

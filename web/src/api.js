@@ -281,7 +281,9 @@ export const api = {
   removeHouseholdMember: (userId) =>
     req(`/api/household/members/${userId}`, { method: "DELETE" }),
   leaveHousehold: () => req("/api/household/leave", { method: "POST" }),
-  joinHousehold: (token) => req("/api/household/join", { method: "POST", body: JSON.stringify({ token }) }),
+  reviewJoin: (token, credentials) => req(credentials ? "/api/household/accept-invite/review" : "/api/household/join/review",
+    { method: "POST", body: JSON.stringify({ token, ...credentials }) }),
+  joinHousehold: (token, choices) => req("/api/household/join", { method: "POST", body: JSON.stringify({ token, ...choices }) }),
   deleteHousehold: (password) => req("/api/household/delete", { method: "POST", body: JSON.stringify({ password }) }),
   householdRole: (id, role) => req(`/api/household/members/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
   createHouseholdInvite: () => req("/api/household/invites", { method: "POST" }),
