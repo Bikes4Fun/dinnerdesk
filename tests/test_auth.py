@@ -206,7 +206,9 @@ def test_existing_account_accepts_invite_while_signed_out(tmp_path):
         assert taken.json()["detail"] == "email_taken"
         wrong = client.post("/api/household/accept-invite", json={**guest, "password": "nopenope", "token": token, "existing": True})
         assert wrong.json()["detail"] == "invalid_credentials"
-        joined = client.post("/api/household/accept-invite", json={**guest, "token": token, "existing": True})
+        body = {**guest, "token": token, "existing": True}
+        preview = client.post("/api/household/accept-invite/review", json=body).json()
+        joined = client.post("/api/household/accept-invite", json={**body, "revision": preview["revision"]})
         assert joined.status_code == 200
         assert client.get("/api/auth/me").json()["household_id"] == hid
         assert len(client.get("/api/household/members").json()["members"]) == 2
@@ -330,7 +332,7 @@ def test_household_separation_roles_and_account_deletion(tmp_path):
         token = client.post('/api/household/invites').json()['token']
         client.post('/api/auth/logout')
         client.post('/api/auth/login', json=guest)
-        assert client.post('/api/household/join', json={'token': token}).status_code == 200
+        assert _review_and_join(client, token).status_code == 200
         client.post('/api/auth/logout')
         client.post('/api/auth/login', json=owner)
         assert client.post('/api/auth/delete-account', json={'password': owner['password']}).json()['detail'] == 'successor_required'
@@ -345,7 +347,7 @@ def test_household_separation_roles_and_account_deletion(tmp_path):
         token = client.post('/api/household/invites').json()['token']
         client.post('/api/auth/logout')
         client.post('/api/auth/login', json=guest)
-        client.post('/api/household/join', json={'token': token})
+        _review_and_join(client, token)
         client.post('/api/auth/logout')
         client.post('/api/auth/login', json=owner)
         assert client.put(f"/api/household/members/{member_me['user_id']}/role", json={'role': 'owner'}).status_code == 200
@@ -997,3 +999,73 @@ def test_privacy_agreements_deduplicate_legacy_and_new_records(monkeypatch):
         assert db.execute("SELECT COUNT(*) AS count FROM privacy_agreements").fetchone()["count"] == 8
     finally:
         db.close()
+
+def _review_and_join(client, token):
+    review = client.post("/api/household/join/review", json={"token": token}).json()
+    return client.post("/api/household/join", json={"token": token, "revision": review["revision"]})
+
+
+def test_solo_join_review_and_transfer(tmp_path):
+    import json
+    from app.domain.diet_filter import allowed, blocks_for
+    from app.taste_lab import taste, snapshots_for_accounts, public_taste
+
+    with _client(tmp_path) as client:
+        client.post("/api/auth/signup", json={"email": "host@example.org", "password": "host-password"})
+        home = client.get("/api/auth/me").json()["household_id"]
+        token = client.post("/api/household/invites").json()["token"]
+        client.post("/api/auth/logout")
+        client.post("/api/auth/signup", json={"email": "sam@example.org", "password": "join-password"})
+        me = client.get("/api/auth/me").json()
+        old, uid = me["household_id"], str(me["user_id"])
+        taste().init_db()
+        with connect() as db:
+            def recipe(name, owner=None):
+                return db.execute("""INSERT INTO recipes (name, household_id, created_at, updated_at)
+                    VALUES (?, ?, 't', 't') RETURNING id""", (name, owner)).fetchone()["id"]
+
+            rid, own = recipe("Stew"), recipe("Cake", old)
+            for hid, diet, allergy, account, liked in [
+                (home, "omnivore", "egg", f"guest:{home}", False),
+                (old, "vegetarian", "peanut", f"guest:{old}", True),
+            ]:
+                prefs = {"filters": {"diets": [diet], "allergens": [allergy], "avoids": [f"avoid{hid}"]}}
+                db.execute("UPDATE households SET prefs_json = ? WHERE id = ?", (json.dumps(prefs), hid))
+                db.execute("""INSERT INTO household_recipe_edits (household_id,recipe_id,name,updated_at)
+                    VALUES (?,?,?,'t')""", (hid, rid, diet))
+                pid = taste().account_person(db, account)
+                db.execute("INSERT INTO taste_sessions VALUES (?, ?, 't', 't')", (account, pid))
+                db.execute("""INSERT INTO taste_events (session_id,t,kind,body) VALUES (?,'t','snapshot',?)""",
+                           (account, json.dumps({"swipes": [{"recipe_id": rid, "liked": liked}]})))
+            db.execute("INSERT INTO household_hidden_recipes VALUES (?, ?, 't')", (home, rid))
+            db.execute("INSERT INTO household_favorites VALUES (?, ?, 't')", (old, rid))
+            db.execute("INSERT INTO household_try_later VALUES (?, ?, 't')", (old, rid))
+            db.execute("INSERT INTO household_meal_ratings VALUES (?, ?, 1, 't')", (old, own))
+            db.execute("INSERT INTO pantry_items (household_id,name,never_shop) VALUES (?, 'Salt', 1)", (old,))
+            plan = db.execute("""INSERT INTO plans (household_id,start_date,created_at,status)
+                VALUES (?, '2026-12-01','t','active') RETURNING id""", (old,)).fetchone()["id"]
+
+        path = "/api/household/join"
+        assert client.post(path, json={"token": token}).status_code == 400
+        review = client.post(path + "/review", json={"token": token}).json()
+        assert review["suggested"] == "vegetarian" and review["different"]
+        assert review["hidden"] == [{"id": rid, "name": "Stew"}]
+        assert review["passed"] == ["Stew"]
+        body = {"token": token, "revision": review["revision"], "restore": [rid]}
+        assert client.post(path, json={**body, "revision": "stale"}).status_code == 400
+        assert client.get("/api/auth/me").json()["household_id"] == old
+        assert client.post(path, json=body).status_code == 200
+        assert "peanut" in client.get("/api/household/members").json()["note"]
+        with connect() as db:
+            filters = json.loads(db.execute("SELECT prefs_json FROM households WHERE id = ?", (home,)).fetchone()[0])["filters"]
+            assert set(filters["allergens"]) == {"peanut", "egg"}
+            assert set(filters["avoids"]) == {f"avoid{old}", f"avoid{home}"}
+            assert not allowed("Satay", ["peanuts"], blocks_for(filters["diets"], filters["allergens"]))
+            for table in ("household_favorites", "household_try_later"):
+                assert db.execute(f"SELECT 1 FROM {table} WHERE household_id = ? AND recipe_id = ?", (home, rid)).fetchone()
+            assert not db.execute("SELECT 1 FROM household_hidden_recipes WHERE recipe_id = ?", (rid,)).fetchone()
+            assert db.execute("SELECT status FROM plans WHERE id = ? AND household_id = ?", (plan, home)).fetchone()[0] == "history"
+            assert db.execute("SELECT 1 FROM pantry_items WHERE household_id = ? AND never_shop = 1", (home,)).fetchone()
+            assert {"Cake", "vegetarian"} <= {r[0] for r in db.execute("SELECT name FROM recipes WHERE household_id = ?", (home,))}
+            assert db.execute("SELECT name FROM household_recipe_edits WHERE recipe_id = ?", (rid,)).fetchone()[0] == "omnivore"
+        assert public_taste(snapshots_for_accounts([uid]), signed_in=True)["likes"] == 2
