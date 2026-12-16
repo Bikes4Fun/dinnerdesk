@@ -1050,6 +1050,7 @@ def test_solo_join_review_and_transfer(tmp_path, monkeypatch, keep):
         assert client.post(path, json={"token": token}).status_code == 400
         review = client.post(path + "/review", json={"token": token}).json()
         assert review["suggested"] == "vegetarian" and review["different"]
+        assert "peanut" in review["summary"] and "omnivore" in review["summary"]
         assert review["hidden"] == [{"id": rid, "name": "Stew"}]
         assert review["passed"] == ["Stew"]
         body = {"token": token, "revision": review["revision"], "restore": [] if keep else [rid], "keep": keep}

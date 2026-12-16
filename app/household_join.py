@@ -79,7 +79,16 @@ def review(db, user, invite, choices=None):
             "Check your allergies in the new household before planning meals."
         ) + " Your Taste Lab history follows you.",
     }
-    version = json.dumps([uid, old, new, preview, incoming["diets"]], sort_keys=True)
+    if preview["different"]:
+        preview["summary"] += (
+            f" Your diet is {', '.join(incoming['diets'])}. "
+            f"Their diet is {preview['current']}."
+        )
+    if solo:
+        restrictions = incoming["allergens"] + incoming["avoids"]
+        if restrictions:
+            preview["summary"] += " Restrictions you’re bringing: " + ", ".join(restrictions) + "."
+    version = json.dumps([uid, old, new, preview], sort_keys=True)
     preview["revision"] = hashlib.sha256(version.encode()).hexdigest()
     if choices is None:
         return preview
@@ -115,6 +124,14 @@ def _transfer(db, old, new, uid, ratings, restore):
     for table in ("household_favorites", "household_try_later", "household_hidden_recipes"):
         db.execute(f"""INSERT INTO {table} (household_id, recipe_id, created_at)
             SELECT ?, recipe_id, created_at FROM {table} WHERE household_id = ? ON CONFLICT DO NOTHING""", (new, old))
+    # Keep host settings where a step or grocery item already has a preference.
+    db.execute("""UPDATE prep_step_feedback a SET household_id = ?
+        WHERE a.household_id = ? AND NOT EXISTS (
+            SELECT 1 FROM prep_step_feedback b WHERE b.household_id = ?
+            AND b.recipe_id = a.recipe_id AND b.step_key = a.step_key)""", (new, old, new))
+    db.execute("""UPDATE grocery_places a SET household_id = ?
+        WHERE a.household_id = ? AND NOT EXISTS (
+            SELECT 1 FROM grocery_places b WHERE b.household_id = ? AND b.name = a.name)""", (new, old, new))
     for rid in restore:
         db.execute("DELETE FROM household_hidden_recipes WHERE household_id = ? AND recipe_id = ?", (new, rid))
     db.execute("""UPDATE plans SET household_id = ?,
