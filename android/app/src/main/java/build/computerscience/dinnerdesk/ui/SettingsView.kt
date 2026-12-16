@@ -549,11 +549,11 @@ fun AccountView() {
                         Text("This account has a username instead of an email, so there's no reset link. If you forget your password, the account can't be recovered.", style = Theme.subtitle, color = Theme.muted)
                     }
                 }
-                ActionRow("Change password") { changingPassword = !changingPassword }
+                ActionRow(Copy.text("ui.change.password")) { changingPassword = !changingPassword }
                 if (changingPassword) {
-                    ListRow { FormField(currentPassword, { currentPassword = it }, "Current password", password = true) }
-                    ListRow { FormField(newPassword, { newPassword = it }, "New password", password = true) }
-                    ActionRow("Change password", enabled = !busy && currentPassword.isNotEmpty() && newPassword.isNotEmpty()) {
+                    ListRow { FormField(currentPassword, { currentPassword = it }, Copy.text("ui.current.password"), password = true) }
+                    ListRow { FormField(newPassword, { newPassword = it }, Copy.text("ui.new.password"), password = true) }
+                    ActionRow(Copy.text("ui.change.password"), enabled = !busy && currentPassword.isNotEmpty() && newPassword.isNotEmpty()) {
                         val current = currentPassword
                         val new = newPassword
                         action {
@@ -561,7 +561,7 @@ fun AccountView() {
                             currentPassword = ""
                             newPassword = ""
                             changingPassword = false
-                            message = "Password changed. Other devices were signed out."
+                            message = Copy.text("ui.password.changed.other.devices.were")
                             error = null
                         }
                     }

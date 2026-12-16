@@ -832,20 +832,20 @@ export function AccountSecurity() {
                 )}
                 <button type="button" className="acct-row has-sub" aria-expanded={changingPw} onClick={() => { setChangingPw(!changingPw); setPwSaved(false); }}>
                   <span className="acct-row-text">
-                    <span className="acct-row-title">Change password</span>
-                    <span className="acct-sub">{pwSaved ? "Password changed. Other devices were signed out." : "Needs your current password"}</span>
+                    <span className="acct-row-title">{Copy.text("ui.change.password")}</span>
+                    <span className="acct-sub">{pwSaved ? Copy.text("ui.password.changed.other.devices.were") : Copy.text("ui.needs.your.current.password")}</span>
                   </span>
                 </button>
                 {changingPw && (
                   <form className="acct-pane" onSubmit={changePassword}>
-                    <label className="block-label" htmlFor="current-password">Current password</label>
+                    <label className="block-label" htmlFor="current-password">{Copy.text("ui.current.password")}</label>
                     <PasswordField id="current-password" autoComplete="current-password" required
                       value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
-                    <label className="block-label" htmlFor="new-password">New password</label>
+                    <label className="block-label" htmlFor="new-password">{Copy.text("ui.new.password")}</label>
                     <PasswordField id="new-password" autoComplete="new-password" required
                       value={newPw} onChange={(e) => setNewPw(e.target.value)} />
                     <button type="submit" className="btn-secondary block" disabled={busy || !currentPw || !newPw}>
-                      Change password
+                      {Copy.text("ui.change.password")}
                     </button>
                     <button type="button" className="btn-secondary block" onClick={() => { setChangingPw(false); setCurrentPw(""); setNewPw(""); }}>
                       Cancel

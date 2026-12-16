@@ -992,16 +992,16 @@ struct AccountView: View {
           .disabled(busy)
         }
         AccountDivider()
-        AccountRow(title: "Change password", subtitle: "Needs your current password", chevron: true, open: changingPassword) {
+        AccountRow(title: Copy.text("ui.change.password"), subtitle: Copy.text("ui.needs.your.current.password"), chevron: true, open: changingPassword) {
           if changingPassword { closePasswordPane() } else { changingPassword = true }
         }
         if changingPassword {
           VStack(alignment: .leading, spacing: 10) {
-            PasswordField("Current password", text: $currentPassword)
+            PasswordField(Copy.text("ui.current.password"), text: $currentPassword)
               .accountField()
-            PasswordField("New password", text: $newPassword)
+            PasswordField(Copy.text("ui.new.password"), text: $newPassword)
               .accountField()
-            Button("Change password") { Task { await changePassword() } }
+            Button(Copy.text("ui.change.password")) { Task { await changePassword() } }
               .font(AccountFont.button)
               .disabled(busy || currentPassword.isEmpty || newPassword.isEmpty)
           }
@@ -1422,7 +1422,7 @@ struct AccountView: View {
     do {
       try await AuthAPI.changePassword(current: currentPassword, new: newPassword)
       closePasswordPane()
-      message = "Password changed. Other devices were signed out."
+      message = Copy.text("ui.password.changed.other.devices.were")
       error = nil
     } catch { self.error = KitchenAPI.message(error) }
   }
