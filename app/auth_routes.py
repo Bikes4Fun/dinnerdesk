@@ -143,7 +143,7 @@ class AcceptInviteBody(JoinHouseholdBody):
 
 
 class PrivacyAgreementBody(BaseModel):
-    privacy_version: str
+    privacy_version: str | None = None
 
 
 def _record_signup_agreement(conn, token: str, agreed: bool | None, version: str | None) -> None:
@@ -300,9 +300,8 @@ def status(request: Request, conn=DbDep, household_id: int = HhDep):
 @router.post("/privacy/agree")
 def agree_to_privacy(request: Request, body: PrivacyAgreementBody | None = None, conn=DbDep, household_id: int = HhDep):
     """The first-open screen's "I understand, continue": records the current version for this
-    account, or for this guest kitchen when nobody is signed in."""
-    if body is None or body.privacy_version != privacy.PRIVACY_VERSION:
-        raise HTTPException(400, "Open the latest version of Dinnerdesk to review the updated privacy summary.")
+    account, or for this guest kitchen when nobody is signed in. The App Store build sends no
+    version; that agreement still counts."""
     row = session_info(conn, request.cookies.get(SESSION_COOKIE))
     user_id = row["user_id"] if row else None
     if not privacy.agreed(conn, household_id, user_id):

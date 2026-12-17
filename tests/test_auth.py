@@ -931,9 +931,8 @@ def test_older_app_signup_is_asked_on_next_open(tmp_path, consent):
             "email": "old@example.com", "password": "guestguest", **consent}).status_code == 200
         status = client.get("/api/auth/status").json()
         assert status["privacy_agreed"] is False
-        assert client.post("/api/privacy/agree").status_code == 400
-        assert client.get("/api/auth/status").json()["privacy_agreed"] is False
-        assert client.post("/api/privacy/agree", json={"privacy_version": status["privacy_version"]}).status_code == 200
+        # The store build posts no version. That still records the agreement.
+        assert client.post("/api/privacy/agree", headers={"content-type": "application/json"}).status_code == 200
         assert client.get("/api/auth/status").json()["privacy_agreed"] is True
 
 
@@ -951,8 +950,10 @@ def test_new_privacy_version_asks_again(tmp_path, monkeypatch):
         body = {"privacy_version": privacy.PRIVACY_VERSION}
         assert client.post("/api/privacy/agree", json=body).status_code == 200
         monkeypatch.setattr(privacy, "PRIVACY_VERSION", "2099-01-01")
-        assert client.post("/api/privacy/agree", json=body).status_code == 400
         assert client.get("/api/auth/status").json()["privacy_agreed"] is False
+        # An older build can still agree. The tap is recorded as the version now current.
+        assert client.post("/api/privacy/agree", json=body).status_code == 200
+        assert client.get("/api/auth/status").json()["privacy_agreed"] is True
 
 
 def test_privacy_agreements_deduplicate_legacy_and_new_records(monkeypatch):
