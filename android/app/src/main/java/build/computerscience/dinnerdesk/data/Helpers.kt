@@ -16,7 +16,10 @@ object Copy {
 
     fun load(context: Context) {
         if (table.isNotEmpty()) return
-        val raw = context.assets.open("copy.json").bufferedReader().use { it.readText() }
+        loadJson(context.assets.open("copy.json").bufferedReader().use { it.readText() })
+    }
+
+    internal fun loadJson(raw: String) {
         val obj = Api.json.parseToJsonElement(raw) as JsonObject
         table = obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }.toMap()
         check(table["app.name"] != null) { "Missing app.name in copy.json" }

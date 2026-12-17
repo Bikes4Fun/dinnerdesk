@@ -37,6 +37,7 @@ class ApiResponseTest {
     }
 
     @Test fun authErrorsPreferTheExplanationOverTheCode() {
+        loadSharedCopy()
         assertEquals("Use a different address.", ApiError(400, """{"detail":"email_taken","message":"Use a different address."}""").message)
         assertEquals("Choose a new owner first.", ApiError(409, """{"detail":"successor_required","message":"Choose a new owner first."}""").message)
         assertEquals("Check your email and password.", ApiError(401, """{"detail":"invalid_credentials","message":"Check your email and password."}""").message)
