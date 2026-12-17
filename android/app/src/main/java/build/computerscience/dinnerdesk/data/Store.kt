@@ -470,17 +470,10 @@ class Store(private val scope: CoroutineScope, private val context: Context) {
         }
     }
 
-    suspend fun persistGroceryPrefs() {
+    suspend fun persistGroceryFlag(key: String, value: Boolean) {
         if (!groceryPrefsLoaded) return
-        val prefs = mapOf(
-            "groupByStore" to groupByStore,
-            "showMeals" to showMeals,
-            "hideChecked" to hideChecked,
-            "showAisleNums" to showAisleNums,
-            "showEmoji" to showEmoji,
-        )
         try {
-            KitchenApi.saveGroceryPrefs(prefs)
+            KitchenApi.saveGroceryFlag(key, value)
         } catch (e: Throwable) {
             fail(e)
         }

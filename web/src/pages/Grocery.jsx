@@ -1,3 +1,4 @@
+import { groceryWriter } from "../groceryPreferences.js";
 import FoodPhoto from "../FoodPhoto.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { GroceryPick } from "../GroceryPick.jsx";
@@ -103,23 +104,31 @@ export function Grocery() {
   const [newStore, setNewStore] = useState("");
   const [err, setErr] = useState("");
 
-  function groceryPrefs() {
-    return {
-      stores,
-      aisles,
-      groupByStore,
-      showMeals,
-      showAisleNums,
-      showEmoji,
-      hideChecked,
-    };
-  }
+  const [writer] = useState(() => groceryWriter(api.patchGroceryPrefs));
 
   async function persist(next) {
+    setErr("");
     try {
-      await api.putHousehold({ prefs: { grocery: { ...groceryPrefs(), ...next } } });
+      await writer.save(next);
     } catch (e) {
+      const current = e.status === 409 && e.body?.household;
+      if (current) {
+        // Only replace the rejected list. Other fields may still have writes in flight.
+        const grocery = current.prefs?.grocery;
+        writer.load(current, Object.keys(next));
+        setErr(Copy.text("grocery.conflict"));
+        if (next.aisles) setAisles(grocery?.aisles ?? DEFAULT_AISLES);
+        if (next.stores) {
+          setStores(grocery?.stores ?? DEFAULT_STORES);
+          setStoreFilter("all");
+          try { setLines((await api.grocery(planId)).lines); }
+          catch (reloadError) { setErr(reloadError.message); }
+        }
+        return;
+      }
       setErr(e.message);
+      try { await load(); }
+      catch (reloadError) { setErr(reloadError.message); }
     }
   }
 
@@ -128,6 +137,7 @@ export function Grocery() {
     const data = await api.rebuildGrocery(plan.id);
     setPlanId(plan.id);
     setLines(data.lines);
+    writer.load(hh);
     const g = hh.prefs?.grocery || {};
     if (Array.isArray(g.stores)) setStores(g.stores);
     if (Array.isArray(g.aisles)) setAisles(g.aisles);

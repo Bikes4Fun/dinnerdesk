@@ -1,6 +1,8 @@
 package build.computerscience.dinnerdesk.data
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Sign-in, account, and session calls (AuthAPI.swift). */
 object AuthApi {
@@ -50,13 +52,24 @@ object KitchenApi {
         Api.jsonObject("household", "PUT", mapOf("prefs" to patch))
     }
 
-    private val groceryUpdates = GroceryPreferenceUpdates(
-        read = { (prefs()["grocery"] as? JsonObject)?.toMap() ?: emptyMap() },
-        write = { grocery -> Api.send<Household>("household", "PUT", mapOf("prefs" to mapOf("grocery" to grocery)), cacheAs = "household") },
-    )
+    private val groceryFlags = Mutex()
 
-    /** Every grocery preference writer uses the same serialized read/merge/write. */
-    suspend fun saveGroceryPrefs(patch: Map<String, Any?>) { groceryUpdates.update(patch) }
+    suspend fun saveGroceryFlag(key: String, value: Boolean) {
+        groceryFlags.withLock {
+            Api.send<Household>("household/grocery", "PATCH", mapOf(key to value), cacheAs = "household")
+        }
+    }
+
+    internal suspend fun groceryEditor(field: String): Pair<JsonObject, GroceryListWriter> {
+        val home = Api.jsonObject("household")
+        fun revision(data: JsonObject) = (data["grocery_revisions"] as? JsonObject)?.string(field)
+            ?: throw ApiError(200, Copy.text("ui.missing.or.invalid.household.preferences"))
+        val prefs = home["prefs"] as? JsonObject
+            ?: throw ApiError(200, Copy.text("ui.missing.or.invalid.household.preferences"))
+        return prefs to GroceryListWriter(field, revision(home)) { patch ->
+            revision(Api.send<JsonObject>("household/grocery", "PATCH", patch, cacheAs = "household"))
+        }
+    }
 
     suspend fun members(): HouseholdMembers = Api.get("household/members")
 

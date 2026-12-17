@@ -21,6 +21,8 @@ struct GroceryStoreView: View {
   /// Renaming keeps the store's id, so every item stays assigned to it.
   @State private var renamingStore: KitchenStore?
   @State private var renamedTo = ""
+  @State private var revision: String?
+  @State private var saving = false
   @State private var error: String?
 
   private var unset: [ItemPlacement] { items.filter { $0.store.isEmpty } }
@@ -138,6 +140,7 @@ struct GroceryStoreView: View {
     .navigationTitle("Stores & aisles")
     .navigationBarTitleDisplayMode(.inline)
     .searchable(text: $query, prompt: Copy.text("ui.search.items"))
+    .disabled(saving)
     .task { await load() }
     .refreshable { await load() }
     .alert(Copy.text("ui.add.a.store"), isPresented: $addingStore) {
@@ -177,7 +180,8 @@ struct GroceryStoreView: View {
   private func load() async {
     do {
       async let itemsBox = KitchenAPI.placements()
-      let prefs = try await KitchenAPI.prefs()
+      let (prefs, token) = try await KitchenAPI.groceryEditor("stores")
+      revision = token
       stores = KitchenDefaults.stores(from: prefs)
       aisles = KitchenDefaults.aisles(from: prefs)
       items = try await itemsBox
@@ -217,16 +221,21 @@ struct GroceryStoreView: View {
   }
 
   private func saveStores(_ next: [KitchenStore]) async {
+    guard let token = revision, !saving, next != stores else { return }
+    saving = true
+    defer { saving = false }
     let before = stores
     stores = next
+    error = nil
     do {
-      try await KitchenAPI.saveGroceryPrefs(["stores": KitchenDefaults.json(next)])
+      revision = try await KitchenAPI.saveGroceryList("stores", KitchenDefaults.json(next), revision: token)
       let valid = Set(next.map(\.id))
       for i in items.indices where !valid.contains(items[i].store) { items[i].store = "" }
       await store.loadGrocery()
     } catch {
       stores = before
-      self.error = KitchenAPI.message(error)
+      if case APIError.http(409, _) = error { await load() }
+      self.error = KitchenAPI.groceryError(error)
     }
   }
 
@@ -324,11 +333,14 @@ private struct PickerChip: View {
 
 /// Put aisles in the order you walk the store; give them numbers.
 struct AisleOrderView: View {
+  @State private var savedAisles: [KitchenAisle]?
   @EnvironmentObject private var store: Store
   @State private var aisles = KitchenDefaults.aisles
   @State private var counts: [String: Int] = [:]
   @State private var newAisle = ""
   @State private var addingAisle = false
+  @State private var revision: String?
+  @State private var saving = false
   @State private var error: String?
 
   var body: some View {
@@ -373,6 +385,7 @@ struct AisleOrderView: View {
     .environment(\.editMode, .constant(.active))
     .navigationTitle(Copy.text("ui.aisle.order"))
     .navigationBarTitleDisplayMode(.inline)
+    .disabled(saving)
     .task { await load() }
     .onDisappear { Task { await save(aisles) } }
     .alert(Copy.text("ui.add.an.aisle"), isPresented: $addingAisle) {
@@ -389,7 +402,10 @@ struct AisleOrderView: View {
 
   private func load() async {
     do {
-      aisles = KitchenDefaults.aisles(from: try await KitchenAPI.prefs())
+      let (prefs, token) = try await KitchenAPI.groceryEditor("aisles")
+      revision = token
+      aisles = KitchenDefaults.aisles(from: prefs)
+      savedAisles = aisles
       error = nil
     } catch {
       self.error = KitchenAPI.message(error)
@@ -417,12 +433,20 @@ struct AisleOrderView: View {
   }
 
   private func save(_ next: [KitchenAisle]) async {
+    guard let token = revision, !saving, savedAisles != next else { return }
+    saving = true
+    defer { saving = false }
     aisles = next
+    error = nil
     do {
-      try await KitchenAPI.saveGroceryPrefs(["aisles": KitchenDefaults.json(next)])
+      revision = try await KitchenAPI.saveGroceryList("aisles", KitchenDefaults.json(next), revision: token)
+      savedAisles = next
       await store.loadGrocery()
     } catch {
-      self.error = KitchenAPI.message(error)
+      if case APIError.http(409, _) = error { await load() }
+      let message = KitchenAPI.groceryError(error)
+      self.error = message
+      store.error = message
     }
   }
 }

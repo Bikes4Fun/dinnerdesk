@@ -108,7 +108,7 @@ fun GroceryView() {
         if (extra.isNotEmpty()) add(Triple("extra", "Other", extra))
     }.filter { it.third.isNotEmpty() }
 
-    fun persist() = store.launch { persistGroceryPrefs() }
+    fun persist(key: String, value: Boolean) = store.launch { persistGroceryFlag(key, value) }
 
     /** What's left to buy, grouped by aisle in walk-the-store order, for the selected store. */
     fun shareText(): String {
@@ -165,7 +165,7 @@ fun GroceryView() {
                         if (completedCount > 0) item {
                             // Same switch as ⋯ → Show completed items, one tap from the list.
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { store.hideChecked = !store.hideChecked; persist() },
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { store.hideChecked = !store.hideChecked; persist("hideChecked", store.hideChecked) },
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(if (store.hideChecked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null, tint = Theme.accent, modifier = Modifier.size(20.dp))
@@ -187,7 +187,7 @@ fun GroceryView() {
     if (menu) {
         MenuSheet(onDismiss = { menu = false }, items = listOf(
             MenuItem(Copy.text("ui.show.completed.items"), Icons.Outlined.Visibility, dismissOnSelection = false, isOn = !store.hideChecked) {
-                store.hideChecked = !store.hideChecked; persist()
+                store.hideChecked = !store.hideChecked; persist("hideChecked", store.hideChecked)
             },
             MenuItem(
                 if (allComplete) Copy.text("ui.uncheck.all") else Copy.text("ui.complete.all"), if (allComplete) Icons.AutoMirrored.Outlined.Undo else Icons.Outlined.CheckCircleOutline,
@@ -200,10 +200,10 @@ fun GroceryView() {
                 }
             },
             MenuItem(Copy.text("ui.show.meals.under.each.item"), Icons.Outlined.Restaurant, dismissOnSelection = false, isOn = store.showMeals) {
-                store.showMeals = !store.showMeals; persist()
+                store.showMeals = !store.showMeals; persist("showMeals", store.showMeals)
             },
             MenuItem(Copy.text("ui.show.aisle.numbers"), Icons.Outlined.Numbers, dismissOnSelection = false, isOn = store.showAisleNums) {
-                store.showAisleNums = !store.showAisleNums; persist()
+                store.showAisleNums = !store.showAisleNums; persist("showAisleNums", store.showAisleNums)
             },
             MenuItem(Copy.text("ui.edit.stores.aisles"), Icons.Outlined.Storefront) { nav.push(Route.GroceryStores) },
         ))
