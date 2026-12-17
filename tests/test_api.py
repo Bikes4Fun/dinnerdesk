@@ -116,7 +116,38 @@ def test_grocery_preference_patch_preserves_concurrent_changes(tmp_path, monkeyp
         }
 
 
-def test_grocery_list_patch_checks_revision_and_clears_store_assignments(tmp_path):
+def test_concurrent_aisle_replacements_only_accept_one_editor(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app import routes
+
+    with _client(tmp_path) as client:
+        initial = client.get("/api/household").json()["grocery_revisions"]
+        lock = routes._lock_household_preferences
+        barrier = Barrier(2, timeout=5)
+
+        def wait_then_lock(db, household_id):
+            barrier.wait()
+            return lock(db, household_id)
+
+        monkeypatch.setattr(routes, "_lock_household_preferences", wait_then_lock)
+
+        def update(number):
+            return client.patch("/api/household/grocery", json={
+                "aisles": [{"id": "produce", "name": "Produce", "number": number}],
+                "expected_revisions": {"aisles": initial["aisles"]},
+            })
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            saved, conflict = sorted(pool.map(update, ["5", "6"]), key=lambda result: result.status_code)
+        assert (saved.status_code, conflict.status_code) == (200, 409)
+        assert conflict.json()["household"] == saved.json() == client.get("/api/household").json()
+        assert saved.json()["grocery_revisions"]["stores"] == initial["stores"]
+
+
+def test_grocery_list_patch_checks_revision_and_clears_store_assignments(tmp_path, monkeypatch):
+    from app import routes
+
     with _client(tmp_path) as client:
         stores = [{"id": "market", "name": "Market"}, {"id": "farm", "name": "Farm"}]
         saved = client.put("/api/household", json={"prefs": {"grocery": {"stores": stores}}}).json()
@@ -128,6 +159,21 @@ def test_grocery_list_patch_checks_revision_and_clears_store_assignments(tmp_pat
             db.execute("INSERT INTO grocery_lines (plan_id, store) VALUES (?, 'market')", (plan_id,))
         patch = {"stores": stores[1:], "expected_revisions": {"stores": saved["grocery_revisions"]["stores"]}}
         assert client.patch("/api/household/grocery", json={"stores": []}).status_code == 422
+        clear = routes._clear_removed_stores
+
+        def fail_after_cleanup(db, hid, removed):
+            clear(db, hid, removed)
+            raise RuntimeError("interrupted grocery update")
+
+        with monkeypatch.context() as changes:
+            changes.setattr(routes, "_clear_removed_stores", fail_after_cleanup)
+            with pytest.raises(RuntimeError, match="interrupted grocery update"):
+                client.patch("/api/household/grocery", json=patch)
+        assert client.get("/api/household").json() == saved
+        with connect() as db:
+            assert db.execute("SELECT store FROM grocery_places WHERE household_id = ?", (household_id,)).fetchone()[0] == "market"
+            assert db.execute("SELECT store FROM grocery_lines WHERE plan_id = ?", (plan_id,)).fetchone()[0] == "market"
+
         response = client.patch("/api/household/grocery", json=patch)
         assert response.status_code == 200
         assert response.json()["prefs"]["grocery"]["stores"] == stores[1:]

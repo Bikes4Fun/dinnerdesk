@@ -248,6 +248,11 @@ export const api = {
   agreeToPrivacy: () => req("/api/privacy/agree", {
     method: "POST", body: JSON.stringify({ privacy_version: Copy.text("privacy.version") }),
   }),
+  patchGroceryPrefs: async (body) => {
+    const saved = await req("/api/household/grocery", { method: "PATCH", body: JSON.stringify(body) });
+    cachePut("/api/household", saved);
+    return saved;
+  },
   putHousehold: (body) => req("/api/household", { method: "PUT", body: JSON.stringify(body) }),
   templates: () => req("/api/templates"),
   auth: {

@@ -1,3 +1,4 @@
+import { groceryWriter } from "../groceryPreferences.js";
 import { useEffect, useMemo, useState } from "react";
 import { GroceryPick } from "../GroceryPick.jsx";
 import { onListKeys } from "../listKeys.js";
@@ -598,25 +599,34 @@ function Stores() {
   const [renaming, setRenaming] = useState(null);
   const [renamedTo, setRenamedTo] = useState("");
 
-  useEffect(() => {
-    Promise.all([api.household(), api.plan()])
+  const [writer] = useState(() => groceryWriter(api.patchGroceryPrefs));
+
+  function load() {
+    return Promise.all([api.household(), api.plan()])
       .then(async ([hh, plan]) => {
+        writer.load(hh);
         const g = hh.prefs?.grocery || {};
         setStores(Array.isArray(g.stores) && g.stores.length ? g.stores : []);
         const data = await api.grocery(plan.id);
         setLines(data.lines || []);
       })
       .catch((e) => setErr(e.message));
-  }, []);
+  }
+
+  useEffect(() => { load(); }, []);
 
   async function persist(next) {
     setStores(next);
+    setErr("");
     try {
-      const hh = await api.household();
-      const grocery = { ...(hh.prefs?.grocery || {}), stores: next };
-      await api.putHousehold({ prefs: { grocery } });
+      const saved = await writer.save({ stores: next });
+      if (saved) {
+        const valid = new Set(next.map(s => s.id));
+        setLines(rows => rows.map(line => valid.has(line.store) ? line : { ...line, store: "" }));
+      }
     } catch (e) {
-      setErr(e.message);
+      await load();
+      setErr(e.status === 409 ? Copy.text("grocery.conflict") : e.message);
     }
   }
 
@@ -706,6 +716,10 @@ function Stores() {
             const n = name.trim();
             if (!n) return;
             const id = n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "store";
+            if (stores.some(store => store.id === id)) {
+              setErr("Choose a different store name.");
+              return;
+            }
             persist([...stores, { id, name: n }]);
             setName("");
           }}
@@ -743,25 +757,30 @@ function Aisles() {
   const [lines, setLines] = useState([]);
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    Promise.all([api.household(), api.plan()])
+  const [writer] = useState(() => groceryWriter(api.patchGroceryPrefs));
+
+  function load() {
+    return Promise.all([api.household(), api.plan()])
       .then(async ([hh, plan]) => {
+        writer.load(hh);
         const g = hh.prefs?.grocery || {};
         setAisles(Array.isArray(g.aisles) && g.aisles.length ? g.aisles : KITCHEN_AISLES);
         const data = await api.grocery(plan.id);
         setLines(data.lines || []);
       })
       .catch((e) => setErr(e.message));
-  }, []);
+  }
+
+  useEffect(() => { load(); }, []);
 
   async function persist(next) {
     setAisles(next);
+    setErr("");
     try {
-      const hh = await api.household();
-      const grocery = { ...(hh.prefs?.grocery || {}), aisles: next };
-      await api.putHousehold({ prefs: { grocery } });
+      await writer.save({ aisles: next });
     } catch (e) {
-      setErr(e.message);
+      await load();
+      setErr(e.status === 409 ? Copy.text("grocery.conflict") : e.message);
     }
   }
 

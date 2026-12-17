@@ -50,25 +50,27 @@ class PendingWritesTest {
         assertEquals(listOf(6), writes)
     }
 
-    @Test fun concurrentGroceryEditsMergeAgainstTheLatestSavedObject() = runBlocking {
-        var server: Map<String, Any?> = mapOf("hideChecked" to true)
-        var reads = 0
+    @Test fun queuedAisleEditsUseOnlyThePreviousSuccessfulRevision() = runBlocking {
+        val writes = mutableListOf<Map<String, Any?>>()
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val updater = GroceryPreferenceUpdates(
-            read = {
-                val value = server.toMap()
-                if (++reads == 1) { started.complete(Unit); release.await() }
-                value
-            },
-            write = { server = it.toMap() },
-        )
-        val aisles = async(start = CoroutineStart.UNDISPATCHED) { updater.update(mapOf("aisles" to listOf("produce"))) }
+        val writer = GroceryListWriter("aisles", "loaded") {
+            writes.add(it)
+            if (writes.size == 1) { started.complete(Unit); release.await() }
+            "saved"
+        }
+        val first = listOf(mapOf("id" to "rice", "number" to "1"))
+        val second = listOf(mapOf("id" to "rice", "number" to "12"))
+        val one = async(start = CoroutineStart.UNDISPATCHED) { writer.save(first) }
         started.await()
-        val stores = async(start = CoroutineStart.UNDISPATCHED) { updater.update(mapOf("stores" to listOf("market"))) }
+        val two = async(start = CoroutineStart.UNDISPATCHED) { writer.save(second) }
         release.complete(Unit)
-        aisles.await(); stores.await()
-        assertEquals(mapOf("hideChecked" to true, "aisles" to listOf("produce"), "stores" to listOf("market")), server)
+        one.await(); two.await()
+        writer.save(second) // Leaving the screen after pressing Done.
+        assertEquals(listOf(
+            mapOf("aisles" to first, "expected_revisions" to mapOf("aisles" to "loaded")),
+            mapOf("aisles" to second, "expected_revisions" to mapOf("aisles" to "saved")),
+        ), writes)
     }
 
     @Test fun pantryFailureRetainsOnlyUnsavedSelectionsAndCanRetryThem() = runBlocking {

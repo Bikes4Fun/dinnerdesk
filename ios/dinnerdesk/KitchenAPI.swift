@@ -59,11 +59,29 @@ enum KitchenAPI {
     _ = try await json("household", method: "PUT", body: ["prefs": patch])
   }
 
-  /// Change part of prefs.grocery without wiping the rest of it.
-  static func saveGroceryPrefs(_ patch: [String: Any]) async throws {
-    var grocery = try await prefs()["grocery"] as? [String: Any] ?? [:]
-    for (key, value) in patch { grocery[key] = value }
-    try await savePrefs(["grocery": grocery])
+  // Load the list and its revision together. Never fetch a fresh token for a stale edit.
+  static func groceryEditor(_ key: String) async throws -> (prefs: [String: Any], revision: String) {
+    let home = try await json("household")
+    guard let prefs = home["prefs"] as? [String: Any],
+          let revision = (home["grocery_revisions"] as? [String: String])?[key] else {
+      throw APIError.http(200, Copy.text("ui.missing.or.invalid.household.preferences"))
+    }
+    return (prefs, revision)
+  }
+
+  static func saveGroceryList(_ key: String, _ rows: [[String: Any]], revision: String) async throws -> String {
+    let saved: GroceryRevisions = try await API.send(
+      "household/grocery", method: "PATCH",
+      body: [key: rows, "expected_revisions": [key: revision]], cacheAs: "household")
+    guard let next = saved.groceryRevisions[key] else {
+      throw APIError.http(200, Copy.text("ui.missing.or.invalid.household.preferences"))
+    }
+    return next
+  }
+
+  static func groceryError(_ error: Error) -> String {
+    if case APIError.http(409, _) = error { return Copy.text("grocery.conflict") }
+    return message(error)
   }
 
   static func members() async throws -> HouseholdMembers {
@@ -369,4 +387,9 @@ enum KitchenDefaults {
     guard !out.isEmpty else { throw APIError.http(400, Copy.text("ui.a.name.must.contain.a")) }
     return out
   }
+}
+
+
+nonisolated private struct GroceryRevisions: Decodable, Sendable {
+  let groceryRevisions: [String: String]
 }

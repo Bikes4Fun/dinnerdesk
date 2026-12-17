@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import build.computerscience.dinnerdesk.data.Api
+import build.computerscience.dinnerdesk.data.ApiError
+import build.computerscience.dinnerdesk.data.GroceryListWriter
 import build.computerscience.dinnerdesk.data.ItemPlacement
 import build.computerscience.dinnerdesk.data.KitchenApi
 import build.computerscience.dinnerdesk.data.KitchenDefaults
@@ -82,13 +84,15 @@ fun GroceryStoreView() {
     // Renaming keeps the store's id, so every item stays assigned to it.
     var renamingStore by remember { mutableStateOf<ShopStore?>(null) }
     var renamedTo by remember { mutableStateOf("") }
+    var writer by remember { mutableStateOf<GroceryListWriter?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     suspend fun load() {
         try {
             kotlinx.coroutines.coroutineScope {
                 val itemsBox = async { KitchenApi.placements() }
-                val prefs = KitchenApi.prefs()
+                val (prefs, editor) = KitchenApi.groceryEditor("stores")
+                writer = editor
                 stores = KitchenDefaults.stores(prefs)
                 aisles = KitchenDefaults.aisles(prefs)
                 items = itemsBox.await()
@@ -100,16 +104,22 @@ fun GroceryStoreView() {
     }
 
     suspend fun saveStores(next: List<ShopStore>) {
+        val editor = writer ?: return
         val before = stores
         stores = next
         try {
-            KitchenApi.saveGroceryPrefs(mapOf("stores" to KitchenDefaults.storesJson(next)))
+            error = null
+            editor.save(KitchenDefaults.storesJson(next))
             val valid = next.map { it.id }.toSet()
             items = items.map { if (it.store !in valid) it.copy(store = "") else it }
             store.loadGrocery()
         } catch (e: Throwable) {
+            if (writer !== editor) return
             stores = before
-            error = Api.message(e)
+            if (e is ApiError && e.code == 409) {
+                load()
+                error = Copy.text("grocery.conflict")
+            } else error = Api.message(e)
         }
     }
 
@@ -285,27 +295,17 @@ fun AisleOrderView() {
     var counts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var newAisle by remember { mutableStateOf("") }
     var addingAisle by remember { mutableStateOf(false) }
+    var writer by remember { mutableStateOf<GroceryListWriter?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var rowHeight by remember { mutableIntStateOf(1) }
 
-    suspend fun save(next: List<ShopAisle>) {
-        if (savedAisles == null || savedAisles == next) return
-        aisles = next
-        error = null
-        try {
-            KitchenApi.saveGroceryPrefs(mapOf("aisles" to KitchenDefaults.aislesJson(next)))
-            savedAisles = next
-            store.loadGrocery()
-        } catch (e: Throwable) {
-            error = Api.message(e)
-        }
-    }
-
     suspend fun load() {
         try {
-            val loaded = KitchenDefaults.aisles(KitchenApi.prefs())
+            val (prefs, editor) = KitchenApi.groceryEditor("aisles")
+            writer = editor
+            val loaded = KitchenDefaults.aisles(prefs)
             savedAisles = loaded
             aisles = loaded
             error = null
@@ -318,17 +318,36 @@ fun AisleOrderView() {
             if (!Api.isCancellation(e)) error = Api.message(e)
         }
     }
+    suspend fun save(next: List<ShopAisle>) {
+        val editor = writer ?: return
+        if (savedAisles == next) return
+        aisles = next
+        error = null
+        try {
+            editor.save(KitchenDefaults.aislesJson(next))
+            if (writer === editor) savedAisles = next
+            store.loadGrocery()
+        } catch (e: Throwable) {
+            if (writer !== editor) return
+            if (e is ApiError && e.code == 409) {
+                load()
+                error = Copy.text("grocery.conflict")
+            } else error = Api.message(e)
+        }
+    }
+
     LaunchedEffect(Unit) { load() }
     val latest by rememberUpdatedState(aisles)
     val latestSaved by rememberUpdatedState(savedAisles)
     DisposableCleanup {
-        if (latestSaved != null && latest != latestSaved) store.launch {
+        val editor = writer
+        if (editor != null && latestSaved != null && latest != latestSaved) store.launch {
             try {
-                KitchenApi.saveGroceryPrefs(mapOf("aisles" to KitchenDefaults.aislesJson(latest)))
+                editor.save(KitchenDefaults.aislesJson(latest))
                 loadGrocery()
             } catch (e: Throwable) {
                 if (Api.isCancellation(e)) throw e
-                this.error = Api.message(e)
+                this.error = if (e is ApiError && e.code == 409) Copy.text("grocery.conflict") else Api.message(e)
             }
         }
     }
